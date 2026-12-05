@@ -18,6 +18,18 @@ type CostumeDef = Look & {
   aliases?: string[];
 };
 
+const RACING = {
+  racer: {
+    label: "Racer",
+    aliases: ["vrc", "vercel racing", "helmet", "driver", "race", "f1"],
+    // The head sits inside the helmet; dark, so the tinted visor hides it.
+    shell: "#0b0b0d",
+    leds: "#060607",
+    screen: "#050506",
+    eyes: "#f4f5f5",
+  },
+} satisfies Record<string, CostumeDef>;
+
 const CHRISTMAS = {
   santa: {
     label: "Santa",
@@ -272,13 +284,20 @@ const HALLOWEEN = {
 
 // Newest first, as the menu lists them.
 const FESTIVALS = {
+  racing: RACING,
   christmas: CHRISTMAS,
   thanksgiving: THANKSGIVING,
   diwali: DIWALI,
   halloween: HALLOWEEN,
 };
 
-export const COSTUMES = { ...CHRISTMAS, ...THANKSGIVING, ...DIWALI, ...HALLOWEEN };
+export const COSTUMES = {
+  ...RACING,
+  ...CHRISTMAS,
+  ...THANKSGIVING,
+  ...DIWALI,
+  ...HALLOWEEN,
+};
 
 export type CostumeName = keyof typeof COSTUMES;
 

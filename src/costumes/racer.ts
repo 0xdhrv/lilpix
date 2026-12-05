@@ -1,0 +1,193 @@
+import { SX, SY, type Vec } from "../costume-rig.ts";
+import { ball, costume, tube, vec, type Finish } from "../costume-shapes.ts";
+
+// The VRC driver's full-face helmet, worn over the whole head: a round, glossy
+// shell with a chin bar, a tinted visor band across the eyes that tapers back to
+// a pivot on each side, a trapezoid groove over the brow and a lip at the back.
+// Modeled in bot units (y up, z toward the viewer) and mapped to the logo's
+// coordinates with one scale on every axis.
+
+const DEG = Math.PI / 180;
+
+// A near-round superellipsoid, just big enough for the head and its ears.
+const [A, B, C] = [12.8, 12.4, 11];
+const CY = 0.3;
+const POWER = 2 / 2.4;
+const NECK = 150;
+
+const toLogo = (x: number, y: number, z: number) => vec(x / SX, -y / SY, -z / SX);
+const curve = (v: number) => Math.sign(v) * Math.abs(v) ** POWER;
+const ease = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+/** How far the chin bar juts out, below the visor at the front. */
+const chin = (theta: number, phi: number) =>
+  1 + 0.06 * ease((theta - 112) / 12) * ease(1 - Math.abs(phi) / 70);
+
+/** A point on the helmet: theta from the crown down, phi around from the front, in degrees. */
+function at(theta: number, phi: number, scale = 1): Vec {
+  const [t, f] = [theta * DEG, phi * DEG];
+  const k = scale * chin(theta, phi);
+  return toLogo(
+    A * k * curve(Math.sin(t) * Math.sin(f)),
+    CY + B * scale * curve(Math.cos(t)),
+    C * k * curve(Math.sin(t) * Math.cos(f)),
+  );
+}
+
+// The visor band: a straight top edge at the brow, its bottom edge rising
+// toward the pivots so it tapers, with rounded ends.
+const VISOR = { phi: 72, top: 80 };
+const GROW = 1.06;
+const visorBottom = (phi: number) => 116 - 16 * ease((Math.abs(phi) - 18) / 54);
+function visorShape(theta: number, phi: number) {
+  const bottom = visorBottom(phi);
+  const [mid, half] = [(VISOR.top + bottom) / 2, (bottom - VISOR.top) / 2];
+  return Math.abs(phi / VISOR.phi) ** 6 + Math.abs((theta - mid) / half) ** 6;
+}
+
+// Behind the visor, a matte liner hides the head; a window in it, and in the
+// glass's tint, lets the screen through. In bot units, the screen padded a little.
+const SCREEN = { x: 7.4, top: 3.8, bottom: -6.6 };
+const overScreen = (p: Vec, padX = 0, padY = 0) =>
+  Math.abs(p.x * SX) < SCREEN.x + padX &&
+  -p.y * SY < SCREEN.top + padY &&
+  -p.y * SY > SCREEN.bottom - padY;
+
+const [DT, DP] = [2, 3];
+const shell: Vec[][] = [];
+const tint: Vec[][] = [];
+const clear: Vec[][] = [];
+const liner: Vec[][] = [];
+const quad = (t: number, f: number, s: number) => {
+  const q = [at(t, f, s), at(t, f + DP, s), at(t + DT, f + DP, s), at(t + DT, f, s)];
+  return t === 0 ? [q[0], q[2], q[3]] : q;
+};
+for (let t = 0; t < NECK; t += DT) {
+  for (let f = -180; f < 180; f += DP) {
+    const [ct, cf] = [t + DT / 2, f + DP / 2];
+    const opening = visorShape(ct, cf) < 1;
+    if (!opening) shell.push(quad(t, f, 1));
+    else if (!overScreen(at(ct, cf, 0.97), 1.5)) liner.push(quad(t, f, 0.97));
+  }
+}
+
+/** A point on the visor's outline, grown a little: u in [-1, 1] across, v in [-1, 1] down. */
+function onVisor(u: number, v: number, grow = GROW): [number, number] {
+  const phi = grow * VISOR.phi * u;
+  const bottom = visorBottom(phi);
+  const [mid, half] = [(VISOR.top + bottom) / 2, (bottom - VISOR.top) / 2];
+  const reach = (1 - Math.abs(u) ** 6) ** (1 / 6);
+  return [mid + grow * half * reach * v, phi];
+}
+
+// The glass follows the outline exactly, overlapping the opening a little and
+// sitting proud of the shell.
+const [ACROSS, DOWN] = [96, 16];
+for (let i = 0; i < ACROSS; i++) {
+  for (let j = 0; j < DOWN; j++) {
+    const [u0, u1] = [-1 + (2 * i) / ACROSS, -1 + (2 * (i + 1)) / ACROSS];
+    const [v0, v1] = [-1 + (2 * j) / DOWN, -1 + (2 * (j + 1)) / DOWN];
+    const corners = [onVisor(u0, v0), onVisor(u1, v0), onVisor(u1, v1), onVisor(u0, v1)];
+    const face = corners.map(([t, f]) => at(t, f, 1.022));
+    const [ct, cf] = onVisor((u0 + u1) / 2, (v0 + v1) / 2);
+    (overScreen(at(ct, cf), 3.5, 0.6) ? clear : tint).push(face);
+  }
+}
+
+const around = (n: number, f: (u: number) => [number, number]) =>
+  Array.from({ length: n + 1 }, (_, i) => f((i / n) * Math.PI * 2));
+
+// The visor's outline, grown or not: its edge, and the seal round the opening.
+const visorOutline = (grow: number) =>
+  around(128, (w) => {
+    const [c, s] = [Math.cos(w), Math.sin(w)];
+    return onVisor(Math.sign(c) * Math.abs(c) ** (1 / 3), Math.sign(s), grow);
+  });
+
+/** A rounded tube laid along the helmet through [theta, phi] points. */
+function trim(path: [number, number][], radius: number, scale: number, sides = 6) {
+  const points = path.map(([t, f]) => at(t, f, scale));
+  return tube(
+    points,
+    points.map(() => radius / SX),
+    sides,
+  );
+}
+
+const lerpPath = (from: [number, number], to: [number, number], n: number) =>
+  Array.from({ length: n + 1 }, (_, i): [number, number] => [
+    from[0] + ((to[0] - from[0]) * i) / n,
+    from[1] + ((to[1] - from[1]) * i) / n,
+  ]);
+
+// The groove over the brow: a trapezoid, narrow at the crown, wide at the visor.
+const brow: [number, number][] = [
+  ...lerpPath([VISOR.top - 4, -24], [36, -11], 30),
+  ...lerpPath([36, -11], [34, 0], 10).slice(1),
+  ...lerpPath([34, 0], [36, 11], 10).slice(1),
+  ...lerpPath([36, 11], [VISOR.top - 4, 24], 30).slice(1),
+];
+
+const neckRoll = around(96, (u) => [NECK - 1, u / DEG]);
+const chinVent = (phi: number) => lerpPath([128, phi - 7], [128, phi + 7], 6);
+
+// The lip at the back: a small wedge that kicks out from the shell and back in.
+const LIP = { from: 146, to: 214, step: 4, top: 60, edge: 64, bottom: 67, kick: 1.035 };
+const lip: Vec[][] = [];
+const lipProfile = (phi: number) => [
+  at(LIP.top, phi),
+  at(LIP.edge, phi, LIP.kick),
+  at(LIP.bottom, phi),
+];
+for (let f = LIP.from; f < LIP.to; f += LIP.step) {
+  const [a, b] = [lipProfile(f), lipProfile(f + LIP.step)];
+  lip.push([a[0], b[0], b[1], a[1]], [a[1], b[1], b[2], a[2]]);
+}
+lip.push(lipProfile(LIP.from), lipProfile(LIP.to).reverse());
+
+const GLOSS: Finish = { roughness: 0.14, metalness: 0.35 };
+const GLASS: Finish = { roughness: 0.02, metalness: 0.5 };
+const MATTE: Finish = { roughness: 1, metalness: 0 };
+
+export default costume({
+  parts: { helmet: { uniform: true } },
+  pieces: [
+    { part: "helmet", color: "#141518", finish: GLOSS, smooth: true, shapes: shell },
+    { part: "helmet", color: "#020203", finish: MATTE, shapes: liner },
+    {
+      part: "helmet",
+      color: "#050506",
+      finish: MATTE,
+      smooth: true,
+      shapes: trim(visorOutline(1), 0.4, 0.98, 8),
+    },
+    // Glossy black glass, thinner over the eyes so they shine through.
+    { part: "helmet", color: "#07080b", opacity: 0.95, finish: GLASS, smooth: true, shapes: tint },
+    { part: "helmet", color: "#07080b", opacity: 0.3, finish: GLASS, smooth: true, shapes: clear },
+    {
+      part: "helmet",
+      color: "#4a4d55",
+      finish: GLOSS,
+      smooth: true,
+      shapes: trim(visorOutline(GROW), 0.12, 1.022, 6),
+    },
+    { part: "helmet", color: "#1b1c20", smooth: true, shapes: trim(neckRoll, 0.5, 0.98, 8) },
+    { part: "helmet", color: "#9da2aa", shapes: trim(brow, 0.11, 1.006) },
+    { part: "helmet", color: "#141518", finish: GLOSS, shapes: lip },
+    {
+      part: "helmet",
+      color: "#050506",
+      shapes: [...trim(chinVent(-11), 0.24, 1.004), ...trim(chinVent(11), 0.24, 1.004)],
+    },
+    {
+      part: "helmet",
+      color: "#3a3c42",
+      finish: GLOSS,
+      smooth: true,
+      shapes: [-1, 1].flatMap((side) => ball(at(96, side * 78, 1.012), 0.55 / SX, 0.9, 6, 12)),
+    },
+  ],
+});
