@@ -166,6 +166,11 @@
             renders, so a CSS background behind the canvas would lose the glow.
           </li>
           <li>
+            <strong>Sounds are synthesized, not sampled.</strong> Each face's motif is a few pulse
+            waves, glides and noise bursts on the Web Audio API, sharing one reverb and a limiter.
+            Click quickly and each face plays a step higher than the last.
+          </li>
+          <li>
             <strong>Resolution adapts.</strong> When frames start dropping, the render resolution
             steps down, and it climbs back once there's room.
           </li>
@@ -188,9 +193,8 @@
           Type is <a href="https://vercel.com/font">Geist Pixel</a> by Vercel, text is
           <a href="https://rsms.me/inter/">Inter</a>. The menu uses
           <a href="https://cmdk.paco.me">cmdk</a> and <a href="https://vaul.emilkowal.ski">vaul</a>,
-          sounds come from
-          <a href="https://www.npmjs.com/package/@web-kits/audio">@web-kits/audio</a>, and icons
-          from <a href="https://phosphoricons.com">Phosphor</a>. Inspired by Vercel Ship 2026.
+          and icons come from <a href="https://phosphoricons.com">Phosphor</a>. Inspired by Vercel
+          Ship 2026.
         </p>
       </section>
     </main>

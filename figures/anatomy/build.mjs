@@ -101,6 +101,19 @@ const faceRing = (x, z, r, y) => G.circleOf(ALONG_Y(x, z), y, r, P);
 const onFace = (y, inner) => `<g transform="${planeOf(y)}">${inner}</g>`;
 const byDepth = (list, point) =>
   [...list].sort((a, b) => k.depthOf(point(a), P) - k.depthOf(point(b), P));
+// A flat rounded rectangle on the face at depth y, in screen space.
+const faceRect = (y, x0, x1, z0, z1, r) =>
+  k.pathOf(
+    k.roundedPlan({ x: x0, y: z0, w: x1 - x0, d: z1 - z0, r }, 6).map(([x, z]) => at([x, y, z])),
+    true,
+  );
+// A part you can use: an invisible hit target over its outline, plus the ring
+// drawn when it's hovered or focused. live.js gives each one its action.
+const hot = (part, ...fills) =>
+  `<g class="lp-hot" data-tool="${part}" tabindex="0" role="button">${fills.map((d) => `<path class="lp-hit" d="${d}"/>`).join("")}<path class="lp-ring" d="${fills.join("")}"/></g>`;
+// Silkscreen: text printed flat on the face at depth y.
+const silk = (y, x, z, text, { size = 2.2, tone = "lo", anchor = "start" } = {}) =>
+  k.faceTextSvg(`${planeOf(y)} translate(${x} ${-z})`, text, { size, tone, anchor });
 
 let clips = 0;
 function recess({ x0, x1, z0, z1, r, depth }, y, back = "", backClass = "lp-well", inside = "") {
@@ -425,6 +438,22 @@ function rearShell() {
     ),
   );
   out.push(ear(1));
+  const earFill = (sign) =>
+    k.slabOf(
+      {
+        x: sign < 0 ? -EAR.hx : HX,
+        y: EAR.y0,
+        w: EAR.hx - HX,
+        d: EAR.y1 - EAR.y0,
+        r: 1.2,
+      },
+      Z0 + EAR.z0,
+      EAR.z1 - EAR.z0,
+      P,
+      4,
+      0.6,
+    ).fill;
+  out.push(hot("shell", earFill(-1), k.slabOf(plan, Z0, BODY_H, P, 4, 0.8).fill, earFill(1)));
   return `<g data-part="rear" class="lp-shell">${out.join("")}</g>`;
 }
 
@@ -447,11 +476,39 @@ function board() {
         `M-26 ${-z(44)}V${-z(33)}`,
         `M22 ${-z(56)}V${-z(43)}`,
       ].join(""),
-      { tone: "lo" },
+      { tone: "lo", className: "lp-traces" },
+    ),
+  );
+  // The radio's antenna: a meander along the top edge.
+  const meander = [`M-37 ${-z(78)}V${-z(84)}`];
+  for (let x = -37, up = true; x < -13; x += 3, up = !up)
+    meander.push(`H${x + 3}V${-z(up ? 80.6 : 84)}`);
+  face.push(L(meander.join(""), { tone: "lo" }));
+  face.push(L(`M-13 ${-z(84)}V${-z(77)}H-8`, { tone: "lo", className: "lp-traces" }));
+  // Gull-wing legs on the flash: four a side.
+  face.push(
+    L(
+      [16.6, 20.8, 25, 29.2]
+        .map((x) => `M${x - 2} ${-z(64)}V${-z(65.4)}M${x - 2} ${-z(56)}V${-z(54.6)}`)
+        .join(""),
+      { tone: "mid" },
     ),
   );
   face.push(`<path class="lp-mark" d="M28 ${-z(23)}L31.5 ${-z(17)}H24.5Z"/>`);
   out.push(onFace(y1, face.join("")));
+  out.push(
+    silk(y1, -14, z(63.6), "U1"),
+    silk(y1, 31, z(58), "U2"),
+    silk(y1, 24, z(38.2), "U3"),
+    silk(y1, -32, z(52.6), "U4"),
+    silk(y1, -3, z(29.6), "Y1"),
+    silk(y1, -16.5, z(17), "BZ1"),
+    silk(y1, -32, z(77.6), "SW1"),
+    silk(y1, 19, z(77), "J1", { anchor: "end" }),
+    silk(y1, 2, z(11), "lilpix · rev 26", { size: 2.4, tone: "faint", anchor: "middle" }),
+    silk(y1 + 1.6, -4, z(50.6), "LP26", { size: 3, tone: "mid", anchor: "middle" }),
+    silk(y1 + 1.4, 22, z(59.2), "25Q32", { size: 1.9, tone: "mid", anchor: "middle" }),
+  );
   const parts = [
     [-14, 6, z(42), z(62), 1.6, "lp-chip"],
     [14, 30, z(56), z(64), 1.4, "lp-chip"],
@@ -493,6 +550,12 @@ function board() {
       tone: "lo",
     }),
   );
+  out.push(
+    onFace(
+      y1 + 5,
+      `<g class="lp-rings" data-part="rings">${[0, 1, 2].map((i) => `<circle cx="-26" cy="${-z(24)}" r="6.4" style="--i:${i}"/>`).join("")}</g>`,
+    ),
+  );
   out.push(Sd(rodY(-28, z(72), 2.4, y1 + 3, y1 + 5.2), { tone: "hi", lit: true }));
   for (const [x, c] of [
     [-34, z0 + 6],
@@ -508,6 +571,16 @@ function board() {
       ),
     );
   }
+  out.push(
+    hot("mcu", boxY(-15, 7, z(41), z(63), y1, y1 + 1.6, 0.5).fill),
+    hot("flash", boxY(13, 31, z(54.6), z(65.4), y1, y1 + 1.4, 0.5).fill),
+    hot("imu", boxY(15, 24, z(35.5), z(44.5), y1, y1 + 1, 0.5).fill),
+    hot("regulator", boxY(-33, -24, z(43), z(52), y1, y1 + 1, 0.5).fill),
+    hot("crystal", boxY(-15, -3, z(27), z(34), y1, y1 + 2.6, 2.4, 5).fill),
+    hot("buzzer", rodY(-26, z(24), 10, y1, y1 + 5).fill),
+    hot("switch", boxY(-33, -23, z(67), z(77), y1, y1 + 5.2, 0.5).fill),
+    hot("connector", boxY(19, 35, z(75), z(81), y1, y1 + 2.4, 0.5).fill),
+  );
   return out.join("");
 }
 
@@ -560,6 +633,23 @@ function display() {
       { size: 0.45 },
     ),
   );
+  out.push(
+    ...LED_X.map((x, i) => silk(y1, x, LED_Z - 7, `D${i + 1}`, { size: 1.9, anchor: "middle" })),
+    silk(y1, 23, LED_Z - 6.8, "U5", { size: 1.9, anchor: "middle" }),
+    silk(y1, SCREEN.x1 - 1, SCREEN.z0 - 3.2, "32 × 22", {
+      size: 1.9,
+      tone: "faint",
+      anchor: "end",
+    }),
+  );
+  out.push(
+    hot(
+      "matrix",
+      boxY(SCREEN.x0 + 1, SCREEN.x1 - 1, SCREEN.z0 + 1, SCREEN.z1 - 1, y1, PANEL_Y, 1, 4).fill,
+    ),
+    hot("leds", boxY(LED_X[0] - 4, LED_X[2] + 4, LED_Z - 4, LED_Z + 4, y1, y1 + 2.4, 0.5).fill),
+    hot("driver", boxY(15, 31, LED_Z - 5, LED_Z + 5, y1, y1 + 1.2, 0.5).fill),
+  );
   return out.join("");
 }
 
@@ -596,6 +686,11 @@ function cover() {
       ),
     );
   });
+  out.push(
+    hot("shell", k.slabOf(plan, Z0, BODY_H, P, 4, 0.6).fill),
+    hot("glass", faceRect(FRONT, SCREEN.x0, SCREEN.x1, SCREEN.z0, SCREEN.z1, 1)),
+    hot("leds", faceRect(FRONT, LED_X[0] - 5.25, LED_X[2] + 5.25, LED_Z - 5.25, LED_Z + 5.25, 0.6)),
+  );
   return out.join("");
 }
 
@@ -652,6 +747,7 @@ const DATA = {
   BACKS: { board: BOARD.y0, display: MATRIX.y0 },
   PANEL_Y,
   GLASS_Y: FRONT - 1.2,
+  SHELLS: Object.fromEntries(Object.entries(SHELLS).map(([name, { label }]) => [name, label])),
 };
 
 const live = readFileSync(join(HERE, "live.js"), "utf8").replace("__DATA__", JSON.stringify(DATA));
@@ -713,17 +809,48 @@ const css = `<style>
 .lp-unlit rect{fill:var(--lp-unlit)}
 .lp-pixels rect,.lp-glass-pixels rect{fill:var(--lp-eye)}
 .lp-ribbon{fill:var(--lp-flex);stroke:none}
-.iso{--lp-glass:#050506;--lp-eye:#f2f2f2;--lp-unlit:#ffffff1c;--lp-chip:#0d0d0e;--lp-chip-top:#161617;--lp-flex:#3a2a12}
-.iso[data-theme="light"]{--lp-glass:#141416;--lp-unlit:#ffffff22;--lp-chip:#2a2a2c;--lp-chip-top:#3a3a3d;--lp-flex:#d9a54a}
+.iso{--lp-glass:#050506;--lp-eye:#f2f2f2;--lp-unlit:#ffffff1c;--lp-chip:#0d0d0e;--lp-chip-top:#161617;--lp-flex:#3a2a12;--lp-led-off:#2c2c2e}
+.iso[data-theme="light"]{--lp-glass:#141416;--lp-unlit:#ffffff22;--lp-chip:#2a2a2c;--lp-chip-top:#3a3a3d;--lp-flex:#d9a54a;--lp-led-off:#4a4a4e}
 .iso[data-theme="light"] .lp-shell{--anatomy-hi:#111112}
 ${shellCss}
 .lp-shell .lp-cavity{fill:var(--lp-cavity)}.lp-shell .lp-sticker{fill:var(--anatomy-top)}
 .lp-vent{fill:#000;stroke:none}
 .lp-glass-pixels{filter:drop-shadow(0 0 1.6px rgb(255 255 255 / .55))}
 .lp-brass{--anatomy-paper:#c7b78c;--anatomy-top:#dccd9f;--anatomy-shade-0:#a1915f;--anatomy-shade-1:#ad9d6c;--anatomy-shade-2:#b8a878;--anatomy-shade-3:#c2b283;--anatomy-hi:#4a3d17;--anatomy-faint:#8d7d4c}
-.iso-stage{touch-action:pan-y;cursor:pointer}
+.iso-stage{position:relative;touch-action:pan-y;cursor:pointer}
 .iso-stage:focus{outline:none}
 .iso-stage:focus-visible{outline:1px solid var(--anatomy-muted);outline-offset:6px}
+.lp-hot{cursor:pointer;outline:none}
+.lp-hit{fill:transparent;stroke:transparent;stroke-width:6px}
+.lp-ring{fill:none;stroke:none;pointer-events:none}
+[data-part="ribbon"],.lp-rings{pointer-events:none}
+.lp-hot[data-on] .lp-ring{fill:var(--anatomy-lit);fill-opacity:.05;stroke:var(--anatomy-lit);stroke-width:1px;stroke-dasharray:2 2}
+.lp-traces{transition:stroke .3s}
+.iso-svg[data-busy] .lp-traces,.iso-svg[data-busy] [data-part="ribbon"] .iso-line[data-tone="faint"]{stroke:var(--anatomy-hi);stroke-dasharray:2 4;animation:iso-flow .9s linear infinite}
+.lp-rings circle{fill:none;stroke:var(--anatomy-lit);stroke-width:.8px;opacity:0;transform-box:fill-box;transform-origin:center}
+.lp-rings[data-on] circle{animation:lp-ring .9s cubic-bezier(.2,.6,.3,1) calc(var(--i) * .14s) both}
+@keyframes lp-ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(2.8)}}
+.lp-tip{position:absolute;left:0;top:0;z-index:1;width:max-content;max-width:228px;padding:8px 10px;background:var(--anatomy-page);box-shadow:0 0 0 1px var(--anatomy-mid);color:var(--anatomy-text);font:11px/1.45 var(--anatomy-mono);pointer-events:none;opacity:0;transition:opacity .12s}
+.lp-tip[data-on]{opacity:1}
+.lp-tip b{color:var(--anatomy-strong);font-weight:500}
+.lp-tip span{color:var(--anatomy-muted);margin-left:6px}
+.lp-tip p{margin:3px 0 0}
+.lp-tip em{display:block;margin-top:5px;color:var(--anatomy-strong);font-style:normal;text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+.lp-tools{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:18px}
+.lp-tools button{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px var(--anatomy-lo);color:var(--anatomy-text);font:10.5px/1 var(--anatomy-mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:color .15s,box-shadow .15s,transform .1s}
+.lp-tools button:active{transform:scale(.96)}
+.lp-tools button[aria-pressed="true"]{color:var(--anatomy-strong);box-shadow:inset 0 0 0 1px var(--anatomy-mid)}
+.lp-tools button[aria-pressed="true"]::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.lp-tools button[aria-pressed="false"]::before{content:"";width:5px;height:5px;border-radius:50%;box-shadow:inset 0 0 0 1px currentColor}
+.lp-tools button:focus-visible{outline:1px solid var(--anatomy-strong);outline-offset:2px}
+.lp-tools [hidden]{display:none}
+.lp-tools [data-do="open"]{min-width:98px;justify-content:center}
+.lp-swatches{display:inline-flex;gap:4px;margin-left:6px}
+.lp-tools .lp-swatch{width:26px;padding:0;justify-content:center}
+.lp-tools .lp-swatch[aria-pressed]::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #8888}
+.lp-tools .lp-swatch[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--anatomy-strong)}
+@media (hover:hover) and (pointer:fine){.lp-tools button:hover{color:var(--anatomy-strong);box-shadow:inset 0 0 0 1px var(--anatomy-mid)}}
+@media (prefers-reduced-motion:reduce){.lp-rings[data-on] circle,.iso-svg[data-busy] .lp-traces{animation:none}}
 html[data-embed] body{background:transparent}
 html[data-embed] .iso-page{width:100%;margin:0}
 html[data-embed] .iso-figure{margin:0}
@@ -733,13 +860,30 @@ html[data-embed] .iso-figure{margin:0}
 .lp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>`;
 
+const tool = (name, label, pressed) =>
+  `<button type="button" data-do="${name}"${pressed === undefined ? "" : ` aria-pressed="${pressed}"`}>${label}</button>`;
+const tools = `<div class="lp-tools" role="toolbar" aria-label="Tools">${[
+  tool("open", "Assemble"),
+  `<button type="button" data-do="prev" aria-label="Previous face">‹</button>`,
+  `<button type="button" data-do="next" aria-label="Next face">›</button>`,
+  tool("leds", "LEDs", true),
+  tool("follow", "Eyes follow", true),
+  tool("sound", "Sound", true).replace("<button", "<button hidden"),
+  `<span class="lp-swatches" role="group" aria-label="Shell colour">${Object.entries(SHELLS)
+    .map(
+      ([name, { label, swatch }]) =>
+        `<button type="button" class="lp-swatch" data-shell="${name}" aria-label="${label} shell" aria-pressed="false" style="--c:${swatch}"></button>`,
+    )
+    .join("")}</span>`,
+].join("")}</div>`;
+
 const first = FACES[0];
 const body =
   css +
   k.plateHtml({
     fig: "Fig 26",
     title: "lilpix, opened",
-    hint: "Hover to close · click to change face",
+    hint: "Click a part to try it",
     readout: `${first.name} · ${litOf(first)} of ${MAX_PIXELS} px · apart`,
     keys: [
       {
@@ -752,10 +896,11 @@ const body =
         label: "Mainboard: chip, flash, motion sensor for tilt, buzzer, click switch",
       },
       { mark: "edge", label: "A flex ribbon from the board to the matrix" },
+      { mark: "dashed", label: "Hover a part to see what it does, click to use it" },
     ],
     caption:
-      "lilpix on a teardown bench, after the robot from the Vercel Ship 2026 demos. It comes apart into four pieces on sleds: a rear shell with its side ears and four standoffs, the mainboard that holds them, the LED matrix with the three RGB LEDs above it, and the front cover with its screen glass. Every face is a grid of lit pixels from the same data the 3D bot uses, at most 96 of them, and each face pixel lights a 2 × 2 block of the matrix. Click to step through the faces, press 1 to 9 to jump, Space to open or close.",
-    body: `<div class="iso-stage" tabindex="0" role="group" aria-label="lilpix teardown. Space opens or closes it; arrow keys and 1 to 9 change the face.">${svg}<span class="lp-sr" role="status" aria-live="polite" data-status></span></div>`,
+      "lilpix on a teardown bench, after the robot from the Vercel Ship 2026 demos. It comes apart into four pieces on sleds: a rear shell with its side ears and four standoffs, the mainboard that holds them, the LED matrix with the three RGB LEDs above it, and the front cover with its screen glass. Every face is a grid of lit pixels from the same data the 3D bot uses, at most 96 of them, and each face pixel lights a 2 × 2 block of the matrix. Each part does its job here too: press the click switch for the next face, the buzzer to hear it, the motion sensor to make the eyes follow your cursor, the RGB LEDs to turn them off, the shell to change its colour. Click the bench or press Space to open or close it; arrow keys and 1 to 9 change the face.",
+    body: `<div class="iso-stage" tabindex="0" role="group" aria-label="lilpix teardown. Space opens or closes it; arrow keys and 1 to 9 change the face. Tab to a part to use it.">${svg}<span class="lp-sr" role="status" aria-live="polite" data-status></span></div>${tools}`,
   });
 
 const source = `<p class="lp-source"><a href="https://github.com/0xdhrv/lilpix" target="_top">Source on GitHub · github.com/0xdhrv/lilpix</a></p>`;

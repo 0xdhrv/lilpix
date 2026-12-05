@@ -51,7 +51,7 @@ pnpm dev
 
 ## How it's built
 
-[React](https://react.dev) + [React Three Fiber](https://r3f.docs.pmnd.rs) on [three.js](https://threejs.org), with [drei](https://drei.docs.pmnd.rs) helpers and a bloom pass from [postprocessing](https://github.com/pmndrs/react-postprocessing). Menu by [cmdk](https://cmdk.paco.me) and [vaul](https://vaul.emilkowal.ski), sounds by [@web-kits/audio](https://www.npmjs.com/package/@web-kits/audio), icons from [Phosphor](https://phosphoricons.com), inlined.
+[React](https://react.dev) + [React Three Fiber](https://r3f.docs.pmnd.rs) on [three.js](https://threejs.org), with [drei](https://drei.docs.pmnd.rs) helpers and a bloom pass from [postprocessing](https://github.com/pmndrs/react-postprocessing). Menu by [cmdk](https://cmdk.paco.me) and [vaul](https://vaul.emilkowal.ski), sounds synthesized live with the Web Audio API, icons from [Phosphor](https://phosphoricons.com), inlined.
 
 ```
 src/

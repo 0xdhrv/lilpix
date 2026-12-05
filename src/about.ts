@@ -1,6 +1,7 @@
 import "./about.css";
 import "./sweep.ts";
-import { EXPRESSION_NAMES, eyeGrids, ledsFor } from "./expressions.ts";
+import { EXPRESSION_NAMES, eyeGrids, ledsFor, type ExpressionName } from "./expressions.ts";
+import { isCue, playCue, playExpression } from "./sounds.ts";
 
 // about/index.html's inline script applies the theme before first paint.
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -107,6 +108,7 @@ autoCycle();
 document.getElementById("mood")!.addEventListener("click", () => {
   nextMood();
   autoCycle();
+  if (soundOn()) playExpression(EXPRESSION_NAMES[mood]);
 });
 
 // The teardown figure is same-origin: size the iframe to its content so it never scrolls.
@@ -120,6 +122,25 @@ function fitAnatomy() {
   fit();
 }
 anatomy?.addEventListener("load", fitAnatomy);
+
+// The figure asks this page to play its sounds, so it shares the app's synth and setting.
+function soundOn() {
+  try {
+    return JSON.parse(localStorage.getItem("lilpix:sound") ?? "true") !== false;
+  } catch {
+    return true;
+  }
+}
+const isExpression = (value: unknown): value is ExpressionName =>
+  (EXPRESSION_NAMES as readonly unknown[]).includes(value);
+addEventListener("message", (event: MessageEvent) => {
+  if (event.origin !== location.origin || event.source !== anatomy?.contentWindow) return;
+  const message: unknown = event.data?.lilpix;
+  if (!message || typeof message !== "object" || !soundOn()) return;
+  const { type, name, cue, pitch } = message as Record<string, unknown>;
+  if (type === "face" && isExpression(name)) playExpression(name);
+  else if (type === "cue" && isCue(cue)) playCue(cue, typeof pitch === "number" ? pitch : 0);
+});
 if (anatomy?.contentDocument?.readyState === "complete") fitAnatomy();
 
 if (import.meta.env.DEV) void import("./dev-agentation.tsx");

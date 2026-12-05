@@ -36,7 +36,7 @@ import {
   SoundOnIcon,
   SunIcon,
 } from "./icons.tsx";
-import { playExpression } from "./sounds.ts";
+import { playCue, playExpression, type Cue } from "./sounds.ts";
 import { enableTilt, tiltNeedsPermission } from "./tilt.ts";
 
 const hasWebGL = (() => {
@@ -158,6 +158,10 @@ export default function App() {
     if (sound) playExpression(name);
   };
 
+  const cue = (name: Cue, pitch?: number) => {
+    if (sound) playCue(name, pitch);
+  };
+
   const cycle = () =>
     choose(EXPRESSION_NAMES[(EXPRESSION_NAMES.indexOf(expression) + 1) % EXPRESSION_NAMES.length]);
 
@@ -165,6 +169,7 @@ export default function App() {
     const list = [null, ...COSTUME_NAMES];
     const next = list[(list.indexOf(costume) + by + list.length) % list.length];
     setCostume(next);
+    cue(next ? "swish" : "pop");
     setCostumeLabel((last) => ({
       text: next ? COSTUMES[next].label : "No costume",
       count: (last?.count ?? 0) + 1,
@@ -177,14 +182,26 @@ export default function App() {
     return () => clearTimeout(id);
   }, [costumeLabel]);
 
-  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+  const toggleTheme = () => {
+    cue("click", theme === "dark" ? 5 : -5);
+    setTheme(theme === "dark" ? "light" : "dark");
+  };
 
-  const toggleLeds = () => setLeds((on) => !on);
-  const toggleFollow = () => setFollow((on) => !on);
-  const toggleFog = () => setFog((on) => !on);
+  const toggleLeds = () => {
+    cue(leds ? "off" : "on");
+    setLeds(!leds);
+  };
+  const toggleFollow = () => {
+    cue(follow ? "off" : "on", -5);
+    setFollow(!follow);
+  };
+  const toggleFog = () => {
+    cue(fog ? "off" : "on", -12);
+    setFog(!fog);
+  };
 
   const toggleSound = () => {
-    if (!sound) playExpression("neutral");
+    if (!sound) playCue("on");
     setSound(!sound);
   };
 
@@ -366,14 +383,17 @@ export default function App() {
           setOpen(false);
         }}
         onBackground={(name) => {
+          cue("swish", -7);
           setBackground(name);
           setOpen(false);
         }}
         onShell={(name) => {
+          cue("pop", SHELL_NAMES.indexOf(name) * 2);
           setShell(name);
           setOpen(false);
         }}
         onCostume={(name) => {
+          cue(name ? "swish" : "pop");
           setCostume(name);
           setOpen(false);
         }}
