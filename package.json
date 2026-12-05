@@ -42,7 +42,6 @@
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@web-kits/audio": "^0.2.0",
     "cmdk": "^1.1.1",
     "geist": "^1.7.2",
     "glimm": "^0.3.1",
