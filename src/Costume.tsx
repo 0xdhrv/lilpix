@@ -17,11 +17,12 @@ import {
   type Side,
 } from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { costumeLoader, type CostumeName } from "./costumes.ts";
 import { growIn, MOTIONS } from "./costume-motion.ts";
 import { Flame, type FlameKind } from "./Flame.tsx";
 import { Rig, restPose, type Pose } from "./costume-rig.ts";
-import type { CostumeData } from "./costume-shapes.ts";
+import type { CostumeData, Finish } from "./costume-shapes.ts";
 
 const loaded = new Map<CostumeName, CostumeData>();
 
@@ -48,7 +49,15 @@ const glowing = (part: string) => part === "embers" || part.startsWith("glow");
 const FLAMES: Record<string, FlameKind> = { flame: "candle", fire: "campfire" };
 const GLOW_GAIN = 1.6;
 
-function material(color: string, opacity = 1, side: Side = DoubleSide, part?: string) {
+const SATIN: Finish = { roughness: 0.55, metalness: 0.1 };
+
+function material(
+  color: string,
+  opacity = 1,
+  side: Side = DoubleSide,
+  part?: string,
+  finish = SATIN,
+) {
   if (part && glowing(part)) {
     const glow = new MeshBasicMaterial({
       color,
@@ -67,8 +76,7 @@ function material(color: string, opacity = 1, side: Side = DoubleSide, part?: st
   }
   return new MeshStandardMaterial({
     color,
-    roughness: 0.55,
-    metalness: 0.1,
+    ...finish,
     side,
     transparent: opacity < 1,
     opacity,
@@ -93,25 +101,27 @@ function build(data: CostumeData) {
   const sprites: SpritePart[] = [];
   const flames: FlamePart[] = [];
   for (const group of data.groups) {
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new Float32BufferAttribute(group.positions, 3));
+    const flat = new BufferGeometry();
+    flat.setAttribute("position", new Float32BufferAttribute(group.positions, 3));
     // Unindexed triangles get one normal per face: the same flat, faceted look as the logo.
+    // Smooth groups share their vertices first, so the normals blend across faces.
+    const geometry = group.smooth ? mergeVertices(flat) : flat;
     geometry.computeVertexNormals();
     if (group.back) {
       parts.push({
         geometry,
-        material: material(group.color, group.opacity, FrontSide, group.part),
+        material: material(group.color, group.opacity, FrontSide, group.part, group.finish),
         part: group.part,
       });
       parts.push({
         geometry,
-        material: material(group.back, group.opacity, BackSide, group.part),
+        material: material(group.back, group.opacity, BackSide, group.part, group.finish),
         part: group.part,
       });
     } else {
       parts.push({
         geometry,
-        material: material(group.color, group.opacity, DoubleSide, group.part),
+        material: material(group.color, group.opacity, DoubleSide, group.part, group.finish),
         part: group.part,
       });
     }

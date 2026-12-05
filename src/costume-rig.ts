@@ -16,7 +16,7 @@ import {
 
 export type Vec = { x: number; y: number; z: number };
 
-const SX = 8.85 / 44;
+export const SX = 8.85 / 44;
 export const SY = 7.9 / 40;
 const SZ_IN = 6 / 40;
 const LIFT = 0.04;
@@ -179,12 +179,16 @@ export class Rig {
   }
 }
 
-/** Triangles for these polygons, in logo coordinates, as positions local to the part. */
-export function positions(polygons: Vec[][], info: PartInfo) {
+/**
+ * Triangles for these polygons, in logo coordinates, as positions local to the
+ * part. With `keepWinding`, every triangle winds the way its polygon does, as
+ * smooth shading needs; otherwise only the faceted look matters.
+ */
+export function positions(polygons: Vec[][], info: PartInfo, keepWinding = false) {
   const out: number[] = [];
   const q: Vec = { x: 0, y: 0, z: 0 };
   for (const polygon of polygons) {
-    for (const [a, b, c] of triangulate(polygon)) {
+    for (const [a, b, c] of triangulate(polygon, keepWinding)) {
       for (const p of [polygon[a], polygon[b], polygon[c]]) {
         toLocal(p, info, q);
         out.push(q.x, q.y, q.z);
@@ -203,7 +207,7 @@ export const toBot = ([x, y, z]: [number, number, number]): [number, number, num
 const meshes = (part: RigPart) =>
   (part.group?.children.filter((c) => (c as Mesh).isMesh) ?? []) as Mesh[];
 
-function triangulate(polygon: Vec[]) {
+function triangulate(polygon: Vec[], keepWinding: boolean) {
   let nx = 0;
   let ny = 0;
   let nz = 0;
@@ -217,11 +221,18 @@ function triangulate(polygon: Vec[]) {
   const ax = Math.abs(nx);
   const ay = Math.abs(ny);
   const az = Math.abs(nz);
-  const flat =
+  const [flat, facing] =
     az >= ax && az >= ay
-      ? polygon.map((p) => new Vector2(p.x, p.y))
+      ? [polygon.map((p) => new Vector2(p.x, p.y)), nz]
       : ax >= ay
-        ? polygon.map((p) => new Vector2(p.y, p.z))
-        : polygon.map((p) => new Vector2(p.z, p.x));
-  return ShapeUtils.triangulateShape(flat, []);
+        ? [polygon.map((p) => new Vector2(p.y, p.z)), nx]
+        : [polygon.map((p) => new Vector2(p.z, p.x)), ny];
+  const triangles = ShapeUtils.triangulateShape(flat, []);
+  if (!keepWinding) return triangles;
+  // The triangulator picks its own winding; turn back any that oppose the polygon's.
+  return triangles.map(([a, b, c]) => {
+    const [p, q, r] = [flat[a], flat[b], flat[c]];
+    const area = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return area * facing < 0 ? [a, c, b] : [a, b, c];
+  });
 }

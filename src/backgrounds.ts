@@ -95,6 +95,12 @@ const BACKGROUNDS = {
     light: { base: "#e6f6e9", stops: ["#b9dfc0", "#6fb77f"] },
     dark: { base: "#020a05", stops: ["#0c3a1c", "#18a84a"] },
   },
+  vrc: {
+    label: "VRC",
+    kind: "grid",
+    light: { base: "#f4f5f5", stops: ["#d5dada", "#00c2a8"] },
+    dark: { base: "#000000", stops: ["#1c1c1c", "#28f4d1"] },
+  },
   paper: {
     label: "Paper",
     kind: "solid",
