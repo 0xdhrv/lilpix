@@ -1,5 +1,5 @@
 import { SX, SY, type Vec } from "../costume-rig.ts";
-import { ball, costume, tube, vec, type Finish } from "../costume-shapes.ts";
+import { ball, costume, FINISH, tube, vec } from "../costume-shapes.ts";
 
 // The VRC driver's full-face helmet, worn over the whole head: a round, glossy
 // shell, a brow that overhangs a big clear visor raked forward down to the chin
@@ -201,9 +201,7 @@ for (let f = LIP.from; f < LIP.to; f += LIP.step) {
 }
 lip.push(lipProfile(LIP.from), lipProfile(LIP.to).reverse());
 
-const GLOSS: Finish = { roughness: 0.14, metalness: 0.35 };
-const GLASS: Finish = { roughness: 0.04, metalness: 0.75 };
-const MATTE: Finish = { roughness: 1, metalness: 0 };
+const { gloss: GLOSS, glass: GLASS, matte: MATTE } = FINISH;
 
 export default costume({
   parts: { helmet: { uniform: true } },

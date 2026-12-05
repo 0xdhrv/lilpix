@@ -727,7 +727,11 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     return { roll: 0.028 * wave(t, 3600), lift: 0.5 * wave(t, 1800) };
   },
 
-  devil: (t) => ({ lift: 0.7 * wave(t, 3000) }),
+  devil: (t, rig) => {
+    // The tail swishes from its root.
+    rig.turn("tail", 0, 0.16 * wave(t, 2200), 0.05 * wave(t, 1100));
+    return { lift: 0.7 * wave(t, 3000) };
+  },
 
   bat: (t, rig) => {
     const phase = 2.6733 + (t - 1220) / 260;
