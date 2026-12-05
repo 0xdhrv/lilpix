@@ -329,8 +329,10 @@ export function Bot({
         />
       </mesh>
 
-      <group ref={eyes} position={[0, EYES_Y, FRONT + 0.12]}>
-        <EyePixels left={left} right={right} />
+      <group ref={eyes} position={[0, EYES_Y, FRONT + 0.12 + (colors?.face?.forward ?? 0)]}>
+        <group scale={colors?.face?.scale ?? 1}>
+          <EyePixels left={left} right={right} />
+        </group>
       </group>
 
       <Leds leds={ledsFor(expression)} on={leds} base={colors?.leds ?? INK} />

@@ -9,6 +9,8 @@ type Look = {
   leds: string;
   screen: string;
   eyes?: string;
+  /** For a costume worn over the screen: how far forward the eyes sit, in bot units, and their size. */
+  face?: { forward: number; scale: number };
 };
 type CostumeDef = Look & {
   label: string;
@@ -27,6 +29,8 @@ const RACING = {
     leds: "#060607",
     screen: "#050506",
     eyes: "#f4f5f5",
+    // Out onto the visor, as on the driver's helmet (costumes/racer.ts).
+    face: { forward: 5.2, scale: 0.62 },
   },
 } satisfies Record<string, CostumeDef>;
 
