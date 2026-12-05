@@ -9,7 +9,10 @@ type Look = {
   leds: string;
   screen: string;
   eyes?: string;
-  /** For a costume worn over the screen: how far forward the eyes sit, in bot units, and their size. */
+  /**
+   * For a helmet worn over the whole head, which then isn't drawn: how far
+   * forward the eyes sit, onto the helmet's face, in bot units, and their size.
+   */
   face?: { forward: number; scale: number };
 };
 type CostumeDef = Look & {
@@ -24,13 +27,13 @@ const RACING = {
   racer: {
     label: "Racer",
     aliases: ["vrc", "vercel racing", "helmet", "driver", "race", "f1"],
-    // The head sits inside the helmet; dark, so the tinted visor hides it.
+    // The helmet replaces the head (see `face`), so only the eyes' color shows.
     shell: "#0b0b0d",
     leds: "#060607",
     screen: "#050506",
     eyes: "#f4f5f5",
     // Out onto the visor, as on the driver's helmet (costumes/racer.ts).
-    face: { forward: 5.2, scale: 0.62 },
+    face: { forward: 4.3, scale: 0.52 },
   },
 } satisfies Record<string, CostumeDef>;
 

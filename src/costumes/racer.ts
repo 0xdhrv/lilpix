@@ -10,9 +10,11 @@ import { ball, costume, tube, vec, type Finish } from "../costume-shapes.ts";
 
 const DEG = Math.PI / 180;
 
-// A near-round superellipsoid, just big enough for the head and its ears.
-const [A, B, C] = [12.8, 12.4, 11];
-const CY = 0.3;
+// A near-round superellipsoid in a real helmet's proportions: a little taller
+// than wide, longer front to back than either. It replaces the head, which
+// isn't drawn under it (see `face` in costumes.ts).
+const [A, B, C] = [8.6, 10.3, 10.2];
+const CY = 1;
 const POWER = 2 / 2.4;
 const NECK = 150;
 
@@ -59,7 +61,7 @@ function visorShape(theta: number, phi: number) {
 const [DT, DP] = [2, 3];
 const shell: Vec[][] = [];
 const glass: Vec[][] = [];
-// Behind the visor, a matte liner hides the head.
+// Behind the visor, a matte liner hides the inside of the shell.
 const liner: Vec[][] = [];
 const quad = (t: number, f: number, s: number, overhang = false) => {
   const q = [
@@ -139,6 +141,12 @@ const groove: [number, number][] = [
 ];
 
 const neckRoll = around(96, (u) => [NECK - 1, u / DEG]);
+// The neck opening, closed: there's no head inside to see.
+const neckCap = [
+  around(96, (u) => [NECK, u / DEG])
+    .slice(1)
+    .map(([t, f]) => at(t, f, 0.97)),
+];
 const chinVent = (phi: number) => lerpPath([128, phi - 7], [128, phi + 7], 6);
 
 // The lip at the back: a small wedge that kicks out from the shell and back in.
@@ -181,6 +189,7 @@ export default costume({
       shapes: trim(visorOutline(GROW), 0.12, 1.022, 6),
     },
     { part: "helmet", color: "#1b1c20", smooth: true, shapes: trim(neckRoll, 0.5, 0.98, 8) },
+    { part: "helmet", color: "#020203", finish: MATTE, shapes: neckCap },
     { part: "helmet", color: "#9da2aa", shapes: trim(groove, 0.11, 1.006, 6, true) },
     { part: "helmet", color: "#141518", finish: GLOSS, shapes: lip },
     {
