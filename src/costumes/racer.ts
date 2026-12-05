@@ -156,10 +156,32 @@ const groove: [number, number][] = [
   ...lerpPath([36, 11], [VISOR.top - 4, 24], 30).slice(1),
 ];
 
-const neckRoll = around(96, (u) => [NECK - 1, u / DEG]);
+// The roll round the neck opening. Built on a fixed frame (out from the
+// helmet's axis, and up) rather than as a `tube`, whose frame flips where a
+// level loop runs straight front to back and leaves the roll in broken pieces.
+function neckRoll(radius: number, scale: number, sides = 10) {
+  const r = radius / SX;
+  const rings = around(96, (u) => [NECK - 1, u / DEG - 180] as [number, number]).map(([t, f]) => {
+    const c = at(t, f, scale);
+    const reach = Math.hypot(c.x, c.z) || 1;
+    return Array.from({ length: sides }, (_, k) => {
+      const b = (k / sides) * Math.PI * 2;
+      const out = (r * Math.cos(b)) / reach;
+      return vec(c.x + c.x * out, c.y + r * Math.sin(b), c.z + c.z * out);
+    });
+  });
+  const quads: Vec[][] = [];
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let k = 0; k < sides; k++) {
+      const n = (k + 1) % sides;
+      quads.push([rings[i][k], rings[i][n], rings[i + 1][n], rings[i + 1][k]]);
+    }
+  }
+  return quads;
+}
 // The neck opening, closed, so the helmet is solid from below.
 const neckCap = [
-  around(96, (u) => [NECK, u / DEG])
+  around(96, (u) => [NECK, u / DEG - 180])
     .slice(1)
     .map(([t, f]) => at(t, f, 0.97)),
 ];
@@ -203,7 +225,7 @@ export default costume({
       smooth: true,
       shapes: trim(visorOutline(GROW), 0.12, 1.01, 6),
     },
-    { part: "helmet", color: "#1b1c20", smooth: true, shapes: trim(neckRoll, 0.5, 0.98, 8) },
+    { part: "helmet", color: "#1b1c20", smooth: true, shapes: neckRoll(0.5, 0.98) },
     { part: "helmet", color: "#020203", finish: MATTE, shapes: neckCap },
     { part: "helmet", color: "#9da2aa", shapes: trim(groove, 0.11, 1.006, 6, true) },
     { part: "helmet", color: "#141518", finish: GLOSS, shapes: lip },
