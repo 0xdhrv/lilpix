@@ -6,6 +6,7 @@ export const SHELLS = {
   sky: { label: "Sky", body: "#6aa8f0", swatch: "#6aa8f0" },
   lilac: { label: "Lilac", body: "#a98ae8", swatch: "#a98ae8" },
   sun: { label: "Sun", body: "#f5c542", swatch: "#f5c542" },
+  vrc: { label: "VRC", body: "#00c2a8", swatch: "#00c2a8" },
 } satisfies Record<string, { label: string; body: string; swatch: string }>;
 
 export type ShellName = keyof typeof SHELLS;
