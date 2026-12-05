@@ -236,7 +236,6 @@ export function Bot({
   const colors = costume ? costumeLook(costume, theme) : null;
   const BODY = colors?.shell ?? SHELLS[shell].body;
   const EYE_COLOR = colors?.eyes ?? EYE;
-  const covered = !!colors?.face;
   const body = useRef<Group>(null);
   const eyes = useRef<Group>(null);
   const look = useRef({ x: 0, y: 0 });
@@ -298,54 +297,50 @@ export function Bot({
         <boxGeometry args={[17.7, 15.8, DEPTH]} />
       </mesh>
 
-      {/* A helmet worn over the whole head replaces it: only the eyes stay. */}
-      {!covered && (
-        <>
-          <RoundedBox
-            args={[15.8, 15.8, DEPTH]}
-            radius={0.25}
-            smoothness={4}
-            material={shellMaterial}
-            castShadow
-            receiveShadow
-            raycast={noRaycast}
+      {/* Inside a helmet the head is smaller, so the helmet can keep its proportions. */}
+      <group scale={colors?.head ?? 1}>
+        <RoundedBox
+          args={[15.8, 15.8, DEPTH]}
+          radius={0.25}
+          smoothness={4}
+          material={shellMaterial}
+          castShadow
+          receiveShadow
+          raycast={noRaycast}
+        />
+
+        <RoundedBox
+          args={[17.7, 14, DEPTH - 1]}
+          radius={0.25}
+          smoothness={4}
+          material={shellMaterial}
+          castShadow
+          raycast={noRaycast}
+        />
+
+        <StaticInstances
+          geometry={ventGeometry}
+          material={ventMaterial}
+          positions={VENT_POSITIONS}
+        />
+
+        <mesh position={[0, -1.4, FRONT + 0.01]} raycast={noRaycast}>
+          <boxGeometry args={[14.2, 9.8, 0.1]} />
+          <meshPhysicalMaterial
+            color={colors?.screen ?? INK}
+            roughness={0.15}
+            clearcoat={1}
+            clearcoatRoughness={0.1}
+            fog={false}
           />
+        </mesh>
 
-          <RoundedBox
-            args={[17.7, 14, DEPTH - 1]}
-            radius={0.25}
-            smoothness={4}
-            material={shellMaterial}
-            castShadow
-            raycast={noRaycast}
-          />
-
-          <StaticInstances
-            geometry={ventGeometry}
-            material={ventMaterial}
-            positions={VENT_POSITIONS}
-          />
-
-          <mesh position={[0, -1.4, FRONT + 0.01]} raycast={noRaycast}>
-            <boxGeometry args={[14.2, 9.8, 0.1]} />
-            <meshPhysicalMaterial
-              color={colors?.screen ?? INK}
-              roughness={0.15}
-              clearcoat={1}
-              clearcoatRoughness={0.1}
-              fog={false}
-            />
-          </mesh>
-        </>
-      )}
-
-      <group ref={eyes} position={[0, EYES_Y, FRONT + 0.12 + (colors?.face?.forward ?? 0)]}>
-        <group scale={colors?.face?.scale ?? 1}>
+        <group ref={eyes} position={[0, EYES_Y, FRONT + 0.12]}>
           <EyePixels left={left} right={right} />
         </group>
-      </group>
 
-      {!covered && <Leds leds={ledsFor(expression)} on={leds} base={colors?.leds ?? INK} />}
+        <Leds leds={ledsFor(expression)} on={leds} base={colors?.leds ?? INK} />
+      </group>
 
       <primitive object={fireLight} />
 

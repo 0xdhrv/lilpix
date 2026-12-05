@@ -4,19 +4,19 @@ import type { CostumeData } from "./costume-shapes.ts";
 // Halloween costumes are meshes traced from Vercel's Lil Pix logo, stored as
 // JSON in bot units (see Costume.tsx); later festivals' are modeled in code.
 type Look = {
-  shell: string;
+  /** The head's color; left out, the head keeps the shell the user chose. */
+  shell?: string;
   /** LED lenses while they're off. */
-  leds: string;
-  screen: string;
+  leds?: string;
+  screen?: string;
   eyes?: string;
-  /**
-   * For a helmet worn over the whole head, which then isn't drawn: how far
-   * forward the eyes sit, onto the helmet's face, in bot units, and their size.
-   */
-  face?: { forward: number; scale: number };
+  /** For a helmet worn over the whole head: the head's size inside it. */
+  head?: number;
 };
 type CostumeDef = Look & {
   label: string;
+  /** The menu's swatch, for a costume that keeps the user's shell. */
+  swatch?: string;
   /** Overrides for light mode. */
   light?: Partial<Look>;
   upsideDown?: boolean;
@@ -27,13 +27,10 @@ const RACING = {
   racer: {
     label: "Racer",
     aliases: ["vrc", "vercel racing", "helmet", "driver", "race", "f1"],
-    // The helmet replaces the head (see `face`), so only the eyes' color shows.
-    shell: "#0b0b0d",
-    leds: "#060607",
-    screen: "#050506",
-    eyes: "#f4f5f5",
-    // Out onto the visor, as on the driver's helmet (costumes/racer.ts).
-    face: { forward: 4.3, scale: 0.52 },
+    // The head shows through the visor in its own colors, small enough to fit
+    // inside (costumes/racer.ts).
+    head: 0.72,
+    swatch: "#141518",
   },
 } satisfies Record<string, CostumeDef>;
 
@@ -317,6 +314,12 @@ export function costumeKeywords(name: CostumeName) {
   const costume: CostumeDef = COSTUMES[name];
   const festival = Object.entries(FESTIVALS).find(([, costumes]) => name in costumes)?.[0];
   return [costume.label, ...(costume.aliases ?? []), ...(festival ? [festival] : [])];
+}
+
+/** The color that stands for a costume in the menu. */
+export function costumeSwatch(name: CostumeName) {
+  const costume: CostumeDef = COSTUMES[name];
+  return costume.swatch ?? costume.shell;
 }
 
 export function costumeLook(name: CostumeName, theme: Theme): Look {

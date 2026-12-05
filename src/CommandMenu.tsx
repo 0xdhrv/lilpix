@@ -15,6 +15,7 @@ import {
   COSTUME_NAMES,
   COSTUMES,
   costumeKeywords,
+  costumeSwatch,
   costumeValue,
   type CostumeName,
 } from "./costumes.ts";
@@ -175,7 +176,7 @@ function MenuBody({
             >
               <span
                 className="swatch"
-                style={{ background: name ? COSTUMES[name].shell : SHELLS[shell].swatch }}
+                style={{ background: (name && costumeSwatch(name)) ?? SHELLS[shell].swatch }}
               />
               <span className="label">{name ? COSTUMES[name].label : "No costume"}</span>
               {name === costume && <CurrentMark />}
