@@ -1,8 +1,8 @@
 import type { Theme } from "./backgrounds.ts";
 import type { CostumeData } from "./costume-shapes.ts";
 
-// Halloween costumes are meshes traced from Vercel's Lil Pix logo, stored as
-// JSON in bot units (see Costume.tsx); later festivals' are modeled in code.
+// Every costume is modeled in code, one file each in ./costumes (see
+// costume-shapes.ts). The Halloween ones follow Vercel's Lil Pix logo.
 type Look = {
   /** The head's color; left out, the head keeps the shell the user chose. */
   shell?: string;
@@ -327,12 +327,9 @@ export function costumeLook(name: CostumeName, theme: Theme): Look {
   return theme === "light" ? { ...costume, ...costume.light } : costume;
 }
 
-const loaders = import.meta.glob<CostumeData>(["./costumes/*.json", "./costumes/*.ts"], {
-  import: "default",
-});
+const loaders = import.meta.glob<CostumeData>("./costumes/*.ts", { import: "default" });
 
-export const costumeLoader = (name: CostumeName) =>
-  loaders[`./costumes/${name}.json`] ?? loaders[`./costumes/${name}.ts`];
+export const costumeLoader = (name: CostumeName) => loaders[`./costumes/${name}.ts`];
 
 export const isUpsideDown = (name: CostumeName | null) =>
   name !== null && (COSTUMES[name] as CostumeDef).upsideDown === true;

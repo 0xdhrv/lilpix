@@ -9,6 +9,20 @@ const TAU = Math.PI * 2;
 /** Surface finish for a costume group: the default is the logo's satin plastic. */
 export type Finish = { roughness: number; metalness: number };
 
+/** Finishes costumes share, so one material looks the same on all of them. */
+export const FINISH = {
+  /** Lacquer, enamel, wet or polished things. */
+  gloss: { roughness: 0.14, metalness: 0.35 },
+  /** Brushed or cast metal: iron, steel, pewter. */
+  metal: { roughness: 0.38, metalness: 0.85 },
+  /** Polished metal: gold, brass, chrome. */
+  polished: { roughness: 0.16, metalness: 1 },
+  /** Glass; give the piece an `opacity` too. */
+  glass: { roughness: 0.04, metalness: 0.75 },
+  /** Cloth, felt, fur, paper, wood, rubber: no shine at all. */
+  matte: { roughness: 1, metalness: 0 },
+} satisfies Record<string, Finish>;
+
 type Group = {
   /** Moving part this belongs to; its positions are relative to the part's pivot. */
   part?: string;
@@ -41,6 +55,27 @@ export type CostumeData = {
 };
 
 export const vec = (x: number, y: number, z: number): Vec => ({ x, y, z });
+
+/** A point on the cubic bezier through four control points, at s in [0, 1]. */
+export function bezier([a, b, c, d]: Vec[], s: number) {
+  const k = [(1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3];
+  return vec(
+    k[0] * a.x + k[1] * b.x + k[2] * c.x + k[3] * d.x,
+    k[0] * a.y + k[1] * b.y + k[2] * c.y + k[3] * d.y,
+    k[0] * a.z + k[1] * b.z + k[2] * c.z + k[3] * d.z,
+  );
+}
+
+/** n + 1 evenly spaced values from `from` to `to`. */
+export const span = (from: number, to: number, n: number) =>
+  Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
+
+/** The shapes, flipped left to right. */
+export const mirror = (shapes: Vec[][]) =>
+  shapes.map((face) => face.map((p) => vec(-p.x, p.y, p.z)));
+
+/** The shapes and their mirror image, for pairs: horns, ears, wings. */
+export const pair = (shapes: Vec[][]) => [...shapes, ...mirror(shapes)];
 
 export function tube(points: Vec[], radii: number[], sides = 6) {
   const rings = points.map((p, i) => {
@@ -140,6 +175,25 @@ export function lathe(
       if (profile[i][0] === 0) faces.push([a[k], b[n], b[k]]);
       else if (profile[i + 1][0] === 0) faces.push([a[k], a[n], b[k]]);
       else faces.push([a[k], a[n], b[n], b[k]]);
+    }
+  }
+  return faces;
+}
+
+/**
+ * A ring lying flat about the vertical through `c`: `radius` to the middle of
+ * its tube, `thickness` the tube's radius. Rotate it to stand it up.
+ */
+export function torus(c: Vec, radius: number, thickness: number, segments = 24, sides = 8) {
+  const at = (i: number, k: number) => {
+    const [a, b] = [(i / segments) * TAU, (k / sides) * TAU];
+    const r = radius + thickness * Math.cos(b);
+    return vec(c.x + r * Math.cos(a), c.y + thickness * Math.sin(b), c.z + r * Math.sin(a));
+  };
+  const faces: Vec[][] = [];
+  for (let i = 0; i < segments; i++) {
+    for (let k = 0; k < sides; k++) {
+      faces.push([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)]);
     }
   }
   return faces;

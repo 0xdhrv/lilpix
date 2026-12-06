@@ -1,6 +1,6 @@
 import type { CostumeName } from "./costumes.ts";
 import type { Pose, Rig, Vec } from "./costume-rig.ts";
-import { ball, disc, mapleLeaf, tube, vec } from "./costume-shapes.ts";
+import { ball, mapleLeaf, tube, vec } from "./costume-shapes.ts";
 
 // Times are in milliseconds since the costume went on; positions and angles
 // are in the logo's head coordinates (see costume-rig.ts). Meshes were captured
@@ -127,6 +127,26 @@ const FINGERS = [
   { len: 17, angle: -82, pull: 0.26 },
 ];
 
+/** The wing's joints in its own plane, x out from the shoulder and y up: the wrist and fingertips. */
+function wingJoints(arm: number, finger: (i: number) => number, reach: number) {
+  const wrist = { x: 15 * Math.cos(arm * DEG), y: 15 * Math.sin(arm * DEG) };
+  const tips = FINGERS.map((f, i) => ({
+    x: wrist.x + f.len * reach * Math.cos(finger(i) * DEG),
+    y: wrist.y + f.len * reach * Math.sin(finger(i) * DEG),
+  }));
+  return { wrist, tips };
+}
+
+/** Puts the wing's plane on the head's side, swept back by `sweep` degrees. */
+function wingPlane(side: number, sweep: number) {
+  const a = sweep * DEG;
+  return ({ x, y }: { x: number; y: number }) => {
+    const out = Math.max(0, x);
+    return vec(side * (44 + out * Math.cos(a)), -5 - y, 6 + out * Math.sin(a));
+  };
+}
+
+/** The membrane: from the shoulder along the arm, scalloped from fingertip to fingertip. */
 function wing(
   side: number,
   arm: number,
@@ -134,21 +154,17 @@ function wing(
   sweep: number,
   reach = 1,
 ): Vec[] {
-  const W = { x: 15 * Math.cos(arm * DEG), y: 15 * Math.sin(arm * DEG) };
-  const tips = FINGERS.map((f, i) => ({
-    x: W.x + f.len * reach * Math.cos(finger(i) * DEG),
-    y: W.y + f.len * reach * Math.sin(finger(i) * DEG),
-  }));
+  const { wrist, tips } = wingJoints(arm, finger, reach);
   const root = { x: 0, y: -15 };
-  const outline = [{ x: 0, y: 0 }, W];
+  const outline = [{ x: 0, y: 0 }, wrist];
   tips.forEach((tip, i) => {
     const next = tips[i + 1] ?? root;
     const pull = FINGERS[i].pull;
-    const cx = lerp((tip.x + next.x) / 2, W.x, pull);
-    const cy = lerp((tip.y + next.y) / 2, W.y, pull);
+    const cx = lerp((tip.x + next.x) / 2, wrist.x, pull);
+    const cy = lerp((tip.y + next.y) / 2, wrist.y, pull);
     outline.push(tip);
-    for (let k = 1; k <= 3; k++) {
-      const s = k / 4;
+    for (let k = 1; k < 8; k++) {
+      const s = k / 8;
       outline.push({
         x: (1 - s) ** 2 * tip.x + 2 * (1 - s) * s * cx + s * s * next.x,
         y: (1 - s) ** 2 * tip.y + 2 * (1 - s) * s * cy + s * s * next.y,
@@ -156,11 +172,49 @@ function wing(
     }
   });
   outline.push(root);
-  const a = sweep * DEG;
-  return outline.map(({ x, y }) => {
-    const out = Math.max(0, x);
-    return vec(side * (44 + out * Math.cos(a)), -5 - y, 6 + out * Math.sin(a));
-  });
+  return outline.map(wingPlane(side, sweep));
+}
+
+/** The wing's bones, raised on both faces: the arm, a finger to each tip and a hooked thumb. */
+function wingBones(
+  side: number,
+  arm: number,
+  finger: (i: number) => number,
+  sweep: number,
+  reach = 1,
+): Vec[][] {
+  const { wrist, tips } = wingJoints(arm, finger, reach);
+  const place = wingPlane(side, sweep);
+  const bone = (from: { x: number; y: number }, to: { x: number; y: number }, r: number[]) =>
+    tube(
+      r.map((_, i) => {
+        const s = i / (r.length - 1);
+        return place({ x: lerp(from.x, to.x, s), y: lerp(from.y, to.y, s) });
+      }),
+      r,
+    );
+  // The thumb stands on the wrist, across the arm, and hooks forward.
+  const [ux, uy] = [-Math.sin(arm * DEG), Math.cos(arm * DEG)];
+  const thumb = [
+    [0, 0, 1.3],
+    [0.6, 3.4, 1.1],
+    [2, 6, 0.7],
+    [4.4, 7, 0.1],
+  ];
+  return [
+    ...bone({ x: 0, y: 0 }, wrist, [2.1, 1.8, 1.7]),
+    ...ball(place(wrist), 2.2, 1, 4, 6),
+    ...tips.flatMap((tip, i) => bone(wrist, tip, [1.5 - 0.1 * i, 1.1, 0.8, 0.3])),
+    ...tube(
+      thumb.map(([along, up]) =>
+        place({
+          x: wrist.x + up * ux + along * uy,
+          y: wrist.y + up * uy - along * ux,
+        }),
+      ),
+      thumb.map(([, , r]) => r),
+    ),
+  ];
 }
 
 function flap(phase: number) {
@@ -168,38 +222,12 @@ function flap(phase: number) {
   return e < 0.45 ? Math.cos((Math.PI * e) / 0.45) : -Math.cos((Math.PI * (e - 0.45)) / 0.55);
 }
 
-// Lil Witch's hat: the cone's spine, and how much of the sway each ring takes.
-const HAT_SPINE = [
-  [0, -40, 3, 0],
-  [0, -58, 3, 0],
-  [0, -66, 3, 0.04],
-  [1.4, -73.1, 3.4, 0.14],
-  [5.8, -78.9, 3.9, 0.32],
-  [12.6, -82.1, 4.5, 0.54],
-  [20.2, -82.5, 5.2, 0.76],
-  [26.8, -79.1, 6, 0.92],
-  [30.2, -73.9, 6.6, 1],
-];
-
+/**
+ * How much of the sway a point of Lil Witch's hat takes: none at the band,
+ * a little up the cone, most where it flops over to the right, all at the tip.
+ */
 function hatWeight(p: Vec) {
-  let best = Infinity;
-  let weight = 0;
-  for (let i = 0; i < HAT_SPINE.length - 1; i++) {
-    const [ax, ay, az, aw] = HAT_SPINE[i];
-    const [bx, by, bz, bw] = HAT_SPINE[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const dz = bz - az;
-    const f = clamp01(
-      ((p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz) / (dx * dx + dy * dy + dz * dz),
-    );
-    const d = Math.hypot(p.x - ax - dx * f, p.y - ay - dy * f, p.z - az - dz * f);
-    if (d < best) {
-      best = d;
-      weight = lerp(aw, bw, f);
-    }
-  }
-  return weight;
+  return 0.14 * smooth((-60 - p.y) / 14) + 0.86 * smooth(p.x / 30) * smooth((-66 - p.y) / 8);
 }
 
 const hatSway = (t: number) => ({
@@ -252,6 +280,24 @@ const LEGS = [
   },
 ];
 
+// A leg's two segments, as radii at even steps from one joint to the next: the
+// thigh swells past the hip, the shin tapers to a claw.
+const THIGH = [2.5, 3.3, 3.1, 2.5, 2.1];
+const SHIN = [2.1, 2.6, 2.2, 1.7, 1.3, 0.9, 0.25];
+// How far down the shin the ankle sits.
+const ANKLE = 0.62;
+
+const between = (a: Vec, b: Vec, f: number) =>
+  vec(lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f));
+
+/** A straight, round limb from `a` to `b` with these radii along it. */
+const limb = (a: Vec, b: Vec, radii: number[]) =>
+  tube(
+    radii.map((_, i) => between(a, b, i / (radii.length - 1))),
+    radii,
+    8,
+  );
+
 function rotateZ(p: Vec, angle: number, c: Vec) {
   const dx = p.x - c.x;
   const dy = p.y - c.y;
@@ -288,38 +334,30 @@ function splay(t: number) {
   return 1 - ease.inOut(clamp01((x - 1280) / 600));
 }
 
+// Lil Alien's antennae (costumes/alien.ts): the right one's root, the left
+// mirrors it, and the height they stand.
+const ANTENNA = { x: 13, y: -40, z: -4, height: 24 };
+
+/**
+ * How one antenna sways at `t` (`e` is 0 for the left, 1 for the right): bends
+ * a point about the root, `u` of the way, 0 at the root to 1 at the tip.
+ */
 function antenna(t: number, e: number) {
   const s = e === 0 ? -1 : 1;
   const roll = 0.42 * s * splay(t) + 0.12 * wave(t, 2800, 0.37 * e) + 0.04 * noise(t / 850, e + 1);
   const pitch = 0.07 * wave(t, 3400, 0.2 + 0.3 * e);
-  const ctrl = [
-    vec(13 * s, -40, -4),
-    vec(13.4 * s, -49, -4),
-    vec(17.4 * s, -56.5, -4.5),
-    vec(19.8 * s, -64, -5),
-  ];
-  const curve = Array.from({ length: 7 }, (_, j) => {
-    const u = j / 6;
-    const w = [(1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3];
-    return vec(
-      w.reduce((sum, k, i) => sum + k * ctrl[i].x, 0),
-      w.reduce((sum, k, i) => sum + k * ctrl[i].y, 0),
-      w.reduce((sum, k, i) => sum + k * ctrl[i].z, 0),
-    );
-  });
-  curve.splice(1, 0, vec(13 * s, -41.5, -4));
-  const root = curve[0];
-  return curve.map((p, j) => {
-    const u = j / 7;
-    let dx = p.x - root.x;
-    let dy = p.y - root.y;
-    let dz = p.z - root.z;
+  return (p: Vec, u: number) => {
+    let dx = p.x - ANTENNA.x * s;
+    let dy = p.y - ANTENNA.y;
+    let dz = p.z - ANTENNA.z;
     const r = roll * u;
     [dx, dy] = [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
     const q = pitch * u;
     [dy, dz] = [dy * Math.cos(q) - dz * Math.sin(q), dy * Math.sin(q) + dz * Math.cos(q)];
-    return vec(root.x + dx, root.y + dy, root.z + dz);
-  });
+    p.x = ANTENNA.x * s + dx;
+    p.y = ANTENNA.y + dy;
+    p.z = ANTENNA.z + dz;
+  };
 }
 
 // Lil Cauldron's brew bubbles: [x, z, radius, period, offset, swell time].
@@ -400,8 +438,8 @@ function drip(d: (typeof DRIPS)[number], t: number) {
     len = 0.7 * S + 3.85 * S * Math.exp(-since / 70) * Math.cos(0.04 * since);
     r = (0.9 + 0.4 * clamp01(since / 220)) * S;
   }
-  shapes.push(...tube([vec(d.x, 39, -39), vec(d.x, 40 + len, -39)], [2.4 * S, r * 0.8]));
-  shapes.push(...ball(vec(d.x, 40 + len, -39), r, stretch, 4, 8));
+  shapes.push(...tube([vec(d.x, 39, -39), vec(d.x, 40 + len, -39)], [2.4 * S, r * 0.8], 10));
+  shapes.push(...ball(vec(d.x, 40 + len, -39), r, stretch, 6, 10));
   const prev = u >= c.swell + c.pull ? c : d.cycles[(i - 1 + 64) % 64];
   const fall = (u >= c.swell + c.pull ? u - c.swell - c.pull : u + prev.rest) / 1000;
   if (fall < 0.7) {
@@ -409,7 +447,7 @@ function drip(d: (typeof DRIPS)[number], t: number) {
       40 + 13 * S + (2 * 8.6 * S * fall) / (prev.pull / 1000) + 0.5 * prev.gravity * fall * fall;
     const size = 3.1 * S * (1 - smooth((y - 62) / 14));
     if (size > 0.2)
-      shapes.push(...ball(vec(d.x, y, -39), size, 1.3 + 0.3 * Math.exp(-fall / 0.14), 4, 8));
+      shapes.push(...ball(vec(d.x, y, -39), size, 1.3 + 0.3 * Math.exp(-fall / 0.14), 6, 10));
   }
   return shapes;
 }
@@ -701,6 +739,8 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       p.x = 21 + Math.cos(yaw) * dx + Math.sin(yaw) * dz;
       p.z = -8 - Math.sin(yaw) * dx + Math.cos(yaw) * dz;
     });
+    // The tail sways lazily from its root.
+    rig.turn("tail", 0, 0.12 * wave(t, 3400), 0.05 * wave(t, 2100, 0.3));
   },
 
   wrapped: (t, rig) => {
@@ -727,7 +767,11 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     return { roll: 0.028 * wave(t, 3600), lift: 0.5 * wave(t, 1800) };
   },
 
-  devil: (t) => ({ lift: 0.7 * wave(t, 3000) }),
+  devil: (t, rig) => {
+    // The tail swishes from its root.
+    rig.turn("tail", 0, 0.16 * wave(t, 2200), 0.05 * wave(t, 1100));
+    return { lift: 0.7 * wave(t, 3000) };
+  },
 
   bat: (t, rig) => {
     const phase = 2.6733 + (t - 1220) / 260;
@@ -741,6 +785,8 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     const finger = (i: number) => arm + (FINGERS[i].angle - 30) * fan + flex * (1 - 0.15 * i);
     rig.polygons("wingR", [wing(1, arm, finger, sweep)]);
     rig.polygons("wingL", [wing(-1, arm, finger, sweep)]);
+    rig.polygons("bonesR", wingBones(1, arm, finger, sweep));
+    rig.polygons("bonesL", wingBones(-1, arm, finger, sweep));
     return { lift: 0.9 * flap(phase - 0.15) + 1.3 * wave(t - 1100, 2200) };
   },
 
@@ -754,6 +800,8 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     const flip = (points: Vec[]) => points.map((p) => vec(-p.x, -p.y, p.z));
     rig.polygons("wingR", [flip(wing(-1, arm, finger, sweep, 0.895))]);
     rig.polygons("wingL", [flip(wing(1, arm, finger, sweep, 0.895))]);
+    rig.polygons("bonesR", wingBones(-1, arm, finger, sweep, 0.895).map(flip));
+    rig.polygons("bonesL", wingBones(1, arm, finger, sweep, 0.895).map(flip));
     return { roll: 0.035 * wave(t, 3400), lift: 0.5 * wave(t, 3800, 0.2) };
   },
 
@@ -800,7 +848,9 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     const flare = Math.max(-1, Math.min(1, lift / 5));
     const sag = (spring(rig, "sag", t, lift, 200, 0.4) - lift) * 2.2;
     for (const side of [-1, 1]) {
-      const legs = LEGS.flatMap((leg, i) => {
+      const legs: Vec[][] = [];
+      const joints: Vec[][] = [];
+      LEGS.forEach((leg, i) => {
         const root = vec(leg.root[0], leg.root[1], leg.root[2]);
         const at = (k: number[]) =>
           vec(lerp(k[0], k[3], stretch), lerp(k[1], k[4], stretch), lerp(k[2], k[5], stretch));
@@ -809,16 +859,20 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
         const foot = rotateZ(rotateZ(at(leg.foot), hip, root), 0.2 * flare, knee);
         knee.y += 0.6 * sag;
         foot.y += sag;
-        const chain = [
-          root,
-          vec(lerp(root.x, knee.x, 0.82), lerp(root.y, knee.y, 0.82), lerp(root.z, knee.z, 0.82)),
-          vec(lerp(knee.x, foot.x, 0.18), lerp(knee.y, foot.y, 0.18), lerp(knee.z, foot.z, 0.18)),
-          foot,
-        ].map((p) => vec(side < 0 ? p.x : -p.x, p.y, p.z));
-        return tube(chain, [2.9, 2.6, 2.3, 1.2]);
+        const [a, b, c] = [root, knee, foot].map((p) => vec(side < 0 ? p.x : -p.x, p.y, p.z));
+        legs.push(...limb(a, b, THIGH), ...limb(b, c, SHIN));
+        // A ball at the hip, the knee and the ankle.
+        joints.push(
+          ...ball(a, 3.5, 1, 4, 8),
+          ...ball(b, 2.8, 1, 4, 8),
+          ...ball(between(b, c, ANKLE), 1.9, 1, 3, 6),
+        );
       });
       rig.polygons(side < 0 ? "legL" : "legR", legs);
+      rig.polygons(side < 0 ? "jointL" : "jointR", joints);
     }
+    // The abdomen bobs a beat behind the hop.
+    rig.turn("abdomen", 0.014 * sag + 0.02 * wave(t, 5200, 0.4), 0, 0);
     return { lift, roll: 0.045 * wave(t, 5200), yaw: 0.07 * wave(t, 7400) };
   },
 
@@ -836,7 +890,7 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
           const rise = s * (6 + 20 * ease.out(e));
           const dx = Math.sin(4.5 * s - 4 * e) * (0.8 + 4 * s) * (0.4 + 0.6 * e) + 3 * s * e;
           const r = (0.5 + 1.4 * s) * fade * clamp01(6 * e);
-          if (r > 0.1) smoke.push(...ball(vec(1.6 - dx, -50.5 - rise, 0), r, 1, 3, 6));
+          if (r > 0.1) smoke.push(...ball(vec(1.6 - dx, -50.5 - rise, 0), r, 1, 4, 8));
         }
       }
       const out = ease.in(clamp01((c - 60) / 360));
@@ -871,6 +925,7 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
           return vec(x, -31.5 + d * Math.cos(lean), -d * Math.sin(lean));
         }),
         HANDLE.map(() => 2.1),
+        8,
       ),
     );
     const embers: Vec[][] = [];
@@ -895,7 +950,7 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       const R = r * (0.35 + 0.65 * swell);
       const flat = m < grow ? 1 : 1 - ease.in(clamp01((m - grow) / 70));
       const sunk = 0.8 * R * (1 - swell);
-      bubbles.push(...ball(vec(bx, brewHeight(bx, bz) + sunk, bz), R, flat));
+      bubbles.push(...ball(vec(bx, brewHeight(bx, bz) + sunk, bz), R, flat, 5, 10));
     });
     rig.polygons("bubbles", bubbles);
     return {
@@ -911,19 +966,32 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       const f = ((t + at) / period) % 1;
       const y = 30.5 - 56 * f;
       const radius = r * (0.6 + 0.4 * f);
-      if (y - radius > -12.5) fizz.push(disc(vec(x + 0.8 * Math.sin(9 * f + i), y, -40.3), radius));
+      if (y - radius > -12.5) {
+        fizz.push(...ball(vec(x + 0.8 * Math.sin(9 * f + i), y, -40.3), radius, 1, 4, 10));
+      }
     });
     rig.polygons("fizz", fizz);
-    return { lift: 0.6 * wave(t, 3000), roll: 0.035 * wave(t, 5200) };
+    const roll = 0.035 * wave(t, 5200);
+    // The tag hangs from its eyelet and lags behind the bottle's sway.
+    rig.turn("tag", 0, 0, spring(rig, "tag", t, -3 * roll, 380, 0.15));
+    return { lift: 0.6 * wave(t, 3000), roll };
   },
 
   alien: (t, rig) => {
-    for (const e of [0, 1]) {
-      const stalk = antenna(t, e);
-      const radii = stalk.map((_, j) => (5.4 - 1.4 * (j / 7)) / 2);
-      rig.polygons(e === 0 ? "stalkL" : "stalkR", tube(stalk, radii));
-      rig.polygons(e === 0 ? "tipL" : "tipR", ball(stalk[stalk.length - 1], 7.5));
-    }
+    // The bulbs' lights swell as the antennae splay.
+    const light = 0.8 + 0.5 * splay(t) + 0.12 * wave(t, 1900);
+    ["L", "R"].forEach((side, e) => {
+      const bend = antenna(t, e);
+      rig.deform(`stalk${side}`, (p) =>
+        bend(p, clamp01((ANTENNA.y - p.y) / ANTENNA.height) ** 0.8),
+      );
+      // The bulb and its light ride the tip, unbent.
+      rig.deform(`tip${side}`, (p) => bend(p, 1));
+      rig.deform(`glow${side}`, (p) => bend(p, 1));
+      rig.color(`glow${side}`, 255 * light, 138 * light, 196 * light);
+    });
+    // The third eye looks about.
+    rig.turn("eye", 0.07 * wave(t, 3100, 0.4), 0.45 * noise(t / 1500, 7), 0.06 * wave(t, 2600));
   },
 
   "vagh-baras": (t, rig) => {
@@ -972,6 +1040,8 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
 
   "bhai-bij": (t, rig) => {
     rig.turn("kalgi", 0.08 * wave(t, 2300), 0, 0.1 * wave(t, 3100, 0.2));
+    // The safa's tail lifts off the back of the head and settles again.
+    rig.turn("tail", 0.05 + 0.04 * wave(t, 2900, 0.3), 0, 0.03 * wave(t, 3700));
     return { lift: 0.5 * wave(t, 3100), roll: 0.015 * wave(t, 5200) };
   },
 
@@ -1056,10 +1126,14 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       const flick = pulse(t, 4400, delay, 90, 40, 220, 0.5);
       rig.turn(part, 0, 0, spring(rig, part, t, side * 0.35 * flick, 160, 0.2));
     }
+    const roll = 0.015 * wave(t, 6100);
+    // The sleigh bell hangs plumb as the head rolls, and jingles when an ear flicks.
+    const jingle = 0.12 * pulse(t, 4400, 900, 90, 40, 220, 0.5);
+    rig.turn("bell", 0, 0, spring(rig, "bell", t, -4 * roll + jingle, 380, 0.08));
     return {
       pitch: 0.03 * wave(t, 3800),
       lift: 0.6 * wave(t, 3800, 0.25),
-      roll: 0.015 * wave(t, 6100),
+      roll,
     };
   },
 
@@ -1071,6 +1145,8 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     rig.turn("armL", 0, 0, 0.05 * wave(t, 3300));
     const roll = 0.02 * wave(t, 4400);
     rig.turn("hat", 0, 0, spring(rig, "hat", t, -2 * roll, 420, 0.2));
+    // The scarf's loose end hangs plumb, and swings a little after each wave.
+    rig.turn("scarf", 0, 0, spring(rig, "scarf", t, -3 * roll + 0.08 * hello, 520, 0.12));
     return { roll, lift: 0.5 * wave(t, 3600) };
   },
 
@@ -1080,6 +1156,7 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       rig.color(part, r * k, g * k, b * k);
     });
     rig.turn("glowStar", 0, t / 1600, 0);
+    rig.turn("star", 0, t / 1600, 0);
     return { roll: 0.02 * wave(t, 5000), lift: 0.5 * wave(t, 3400) };
   },
 
@@ -1089,6 +1166,7 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     const rattle = shake * wave(t, 170);
     const roll = 0.05 * rattle + 0.012 * wave(t, 4800);
     rig.turn("bow", 0, 0, spring(rig, "bow", t, -2.5 * roll, 200, 0.12));
+    rig.turn("tag", 0, 0, spring(rig, "tag", t, -3 * roll, 320, 0.1));
     return { roll, yaw: 0.04 * rattle, lift: -1.5 * shake + 0.4 * wave(t, 3600) };
   },
 };

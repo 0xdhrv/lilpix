@@ -1,25 +1,75 @@
-import { ball, blob, costume, lathe, tube, vec } from "../costume-shapes.ts";
 import type { Vec } from "../costume-rig.ts";
+import { ball, bezier, costume, FINISH, lathe, span, tube, vec } from "../costume-shapes.ts";
+
+// Diwali: a clay diya burning on top of the head, its rim and belly painted,
+// a cotton wick lying in the oil, and a string of colored lights hung round
+// the top edge.
+
+const TAU = Math.PI * 2;
 
 // The diya's bowl, pinched to a spout along +x.
 const spout = (a: number) => 1 + 0.5 * Math.max(0, Math.cos(a)) ** 6;
+// A small foot, a shallow bowl and a thick rim, rolled over to the inside.
 const BOWL: [number, number][] = [
-  [0, -40],
-  [7, -40],
-  [11, -41.5],
-  [15.5, -45],
-  [19, -49.5],
-  [20.5, -52.5],
-  [18.5, -52.5],
-  [15, -49.5],
+  [6.5, -40],
+  [8.1, -40.4],
+  [8.7, -41.3],
+  [10.2, -42.1],
+  [14, -44.2],
+  [17.5, -47.6],
+  [19.8, -51],
+  [20.8, -53.4],
+  [20.4, -54.3],
+  [19.4, -54.4],
+  [18.6, -53.6],
+  [17, -51.4],
+  [14.5, -49.6],
+];
+// Paint, a hair proud of the clay: the rim, and a line round the belly.
+const RIM: [number, number][] = [
+  [20.6, -52.4],
+  [21, -53.4],
+  [20.55, -54.5],
+  [19.35, -54.6],
+  [18.5, -53.8],
+];
+const LINE: [number, number][] = [
+  [14.4, -44.2],
+  [15.1, -44.7],
+  [15.6, -45.4],
+];
+// The oil brims in a low dome. (A dead flat pool, seen edge on, would be
+// drawn through the bowl's wall: costume surfaces are nudged toward the eye.)
+const OIL: [number, number][] = [
+  [15.6, -50.4],
+  [14.6, -51.1],
+  [12, -51.7],
+  [7, -52],
+  [0, -52.05],
 ];
 const TOP = vec(0, 0, 0);
 
-const dots = Array.from({ length: 11 }, (_, k) => {
-  const a = ((k + 0.5) / 11) * Math.PI * 2;
-  const r = 17.6 * spout(a);
-  return ball(vec(r * Math.cos(a), -47, r * Math.sin(a)), 1.1, 1, 2, 6);
-}).flat();
+// Dots of paint round the wall under the rim, big and small by turns.
+const DOTS = 14;
+const dots = (odd: number, size: number) =>
+  Array.from({ length: DOTS }, (_, k) => k)
+    .filter((k) => k % 2 === odd)
+    .flatMap((k) => {
+      const a = ((k + 0.5) / DOTS) * TAU;
+      const r = 18.75 * spout(a);
+      return ball(vec(r * Math.cos(a), -49.4, r * Math.sin(a)), size, 1, 4, 8);
+    });
+
+// The wick lies in the oil and rests its lit end on the spout.
+const WICK = [vec(11, -52.2, 0), vec(19, -52, 0), vec(25, -53, 0), vec(29.2, -55.2, 0)];
+const wick = (from: number, to: number, n: number) => {
+  const s = span(from, to, n);
+  return tube(
+    s.map((u) => bezier(WICK, u)),
+    s.map((u) => 1.1 - 0.3 * u),
+    8,
+  );
+};
 
 // The candle's flame outline, shrunk to a diya's.
 const FLAME_OUTLINE =
@@ -66,6 +116,22 @@ const sagAt = (d: number) => {
 
 const wire = Array.from({ length: SAGS * 4 + 1 }, (_, i) => sagAt((i / (SAGS * 4)) * PERIMETER));
 
+// A bulb hangs from the wire by a socket: [radius, y] below the wire.
+const SOCKET: [number, number][] = [
+  [0, -0.1],
+  [1, 0],
+  [1.1, 1.5],
+];
+const BULB: [number, number][] = [
+  [0.95, 1.4],
+  [1.9, 2.8],
+  [2.05, 4.2],
+  [1.2, 5.6],
+  [0, 6.1],
+];
+const hung = (profile: [number, number][], sides: number) => (i: number) =>
+  lathe(profile, sagAt(((i + 0.5) / SAGS) * PERIMETER), sides);
+
 // Bulbs take turns round four colors; each color twinkles as one part.
 const BULBS = ["glowA", "glowB", "glowC", "glowD"];
 const BULB_COLORS = ["#ffc23a", "#ff4f86", "#53e07a", "#4fa8ff"];
@@ -75,43 +141,69 @@ const bulbs = BULBS.map((part, n) => ({
   color: BULB_COLORS[n],
   shapes: Array.from({ length: SAGS / 4 + 1 }, (_, k) => 4 * k + n)
     .filter((i) => i < SAGS)
-    .flatMap((i) => {
-      const p = sagAt(((i + 0.5) / SAGS) * PERIMETER);
-      return blob(vec(p.x, p.y + 2.4, p.z), 2, 2.6, 2, 3, 6);
-    }),
+    .flatMap(hung(BULB, 7)),
 }));
+
+const { gloss: GLOSS, matte: MATTE } = FINISH;
 
 export default costume({
   parts: {
+    // One scale on every axis, so the bowl is as deep as it is wide.
+    diya: { origin: [0, -40, 0], uniform: true },
     flame: { origin: [29, -54.2, 0] },
     ...Object.fromEntries(BULBS.map((b) => [b, {}])),
   },
   pieces: [
-    { color: "#c0602e", shapes: lathe(BOWL, TOP, 18, spout) },
     {
-      color: "#e2a23b",
-      shapes: lathe(
-        [
-          [15, -49.6],
-          [0, -49.6],
-        ],
-        TOP,
-        18,
-        spout,
-      ),
+      part: "diya",
+      color: "#c0602e",
+      finish: MATTE,
+      smooth: true,
+      shapes: lathe(BOWL, TOP, 36, spout),
     },
-    { color: "#f4d35e", shapes: dots },
     {
-      color: "#efe3c8",
-      shapes: tube([vec(18, -49.8, 0), vec(28.5, -53.2, 0)], [0.9, 0.7], 5),
+      part: "diya",
+      color: "#f2b632",
+      finish: GLOSS,
+      smooth: true,
+      shapes: [...lathe(RIM, TOP, 36, spout), ...dots(0, 1.35)],
+    },
+    {
+      part: "diya",
+      color: "#f6ead0",
+      smooth: true,
+      shapes: [...lathe(LINE, TOP, 36, spout), ...dots(1, 0.9)],
+    },
+    {
+      part: "diya",
+      color: "#e2a23b",
+      finish: GLOSS,
+      smooth: true,
+      shapes: lathe(OIL, TOP, 36, spout),
+    },
+    { part: "diya", color: "#efe3c8", finish: MATTE, smooth: true, shapes: wick(0, 0.86, 8) },
+    // The wick's charred end, under the flame.
+    {
+      part: "diya",
+      color: "#2b2118",
+      finish: MATTE,
+      smooth: true,
+      shapes: [...wick(0.86, 1, 2), ...ball(bezier(WICK, 1), 0.8, 1, 4, 8)],
     },
     {
       color: "#2b2523",
+      smooth: true,
       shapes: tube(
         wire,
-        wire.map(() => 0.35),
-        4,
+        wire.map(() => 0.4),
+        5,
       ),
+    },
+    {
+      color: "#1f5a36",
+      finish: GLOSS,
+      smooth: true,
+      shapes: Array.from({ length: SAGS }, (_, i) => i).flatMap(hung(SOCKET, 6)),
     },
     ...bulbs,
   ],
