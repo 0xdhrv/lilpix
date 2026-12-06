@@ -585,6 +585,16 @@ const BAUBLES = [
 ] as const;
 
 export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
+  racer: (t) => {
+    // Idling on the grid, the engine hums through it; now and then it takes a
+    // corner, leaning in, left then right.
+    const rumble = 0.25 * noise(t / 45) + 0.15 * noise(t / 23, 1);
+    const corner = pulse(t, 6000, 1500, 380, 700, 520, 0.3);
+    const side = Math.floor((t - 1500) / 6000) % 2 === 0 ? 1 : -1;
+    const roll = side * 0.09 * corner + 0.004 * noise(t / 60, 2);
+    return { roll, yaw: side * 0.06 * corner, lift: rumble };
+  },
+
   frank: (t, rig) => {
     rig.turn("nutR", nutTurn(t));
     rig.turn("nutL", nutTurn(t - 1600));

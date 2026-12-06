@@ -6,12 +6,18 @@ import { positions, toBot, type PartInfo, type Vec } from "./costume-rig.ts";
 
 const TAU = Math.PI * 2;
 
+/** Surface finish for a costume group: the default is the logo's satin plastic. */
+export type Finish = { roughness: number; metalness: number };
+
 type Group = {
   /** Moving part this belongs to; its positions are relative to the part's pivot. */
   part?: string;
   color: string;
   back?: string;
   opacity?: number;
+  finish?: Finish;
+  /** Shade with shared normals instead of the logo's flat facets. */
+  smooth?: boolean;
   positions: number[];
 };
 /**
@@ -213,6 +219,9 @@ type PieceSpec = {
   part?: string;
   /** Color of the inside, for open shapes. */
   back?: string;
+  opacity?: number;
+  finish?: Finish;
+  smooth?: boolean;
   shapes: Vec[][];
 };
 
@@ -232,11 +241,14 @@ export function costume({
   const root: PartInfo = { at: ORIGIN, origin: ORIGIN };
   return {
     parts: infos,
-    groups: pieces.map(({ color, part, back, shapes }) => ({
+    groups: pieces.map(({ color, part, back, opacity, finish, smooth, shapes }) => ({
       color,
       ...(part && { part }),
       ...(back && { back }),
-      positions: positions(shapes, part ? infos[part] : root),
+      ...(opacity !== undefined && { opacity }),
+      ...(finish && { finish }),
+      ...(smooth && { smooth }),
+      positions: positions(shapes, part ? infos[part] : root, smooth),
     })),
     sprites,
   };
