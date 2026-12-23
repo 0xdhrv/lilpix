@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type SetStateAction,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 /**
  * useState backed by localStorage. Only values set through the returned
@@ -18,7 +10,7 @@ export function usePersistent<T>(
   isValid: (value: unknown) => value is T = (value): value is T =>
     typeof value === typeof initial(),
 ) {
-  const [value, setValue] = useState<T>(() => {
+  const read = (fallback: () => T) => {
     try {
       const stored = localStorage.getItem(key);
       if (stored !== null) {
@@ -26,18 +18,16 @@ export function usePersistent<T>(
         if (isValid(parsed)) return parsed;
       }
     } catch {}
-    return initial();
-  });
-  const chosen = useRef(false);
+    return fallback();
+  };
+  const [value, setValue] = useState<T>(() => read(initial));
 
   // Follow changes made in other tabs and pages (the about page, the anatomy
-  // figure), so every open page shows the same theme and settings.
+  // figure), so every open page shows the same theme and settings. Read what is
+  // stored now, not the event's value, which may already be out of date; and
+  // never write it back, or two tabs can keep undoing each other.
   const onStorage = useEffectEvent((event: StorageEvent) => {
-    if (event.key !== key || event.newValue === null) return;
-    try {
-      const parsed: unknown = JSON.parse(event.newValue);
-      if (isValid(parsed)) setValue(parsed);
-    } catch {}
+    if (event.key === key) setValue(read(() => value));
   });
   useEffect(() => {
     const listener = (event: StorageEvent) => onStorage(event);
@@ -45,17 +35,15 @@ export function usePersistent<T>(
     return () => removeEventListener("storage", listener);
   }, []);
 
-  useEffect(() => {
-    if (!chosen.current) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {}
-  }, [key, value]);
-
-  const choose = useCallback((next: SetStateAction<T>) => {
-    chosen.current = true;
-    setValue(next);
-  }, []);
+  const choose = useCallback(
+    (next: T) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
+      setValue(() => next);
+    },
+    [key],
+  );
 
   return [value, choose] as const;
 }
