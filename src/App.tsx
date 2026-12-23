@@ -210,6 +210,12 @@ export default function App() {
     setHighlighted(null);
   };
 
+  // The menu's items still take pointer moves while it slides away; a highlight
+  // set then would never clear, leaving the bot stuck on a preview.
+  const highlight = (value: string) => {
+    if (menuOpen) setHighlighted(value);
+  };
+
   // Re-subscribes every render so the handler always sees current state.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -368,7 +374,7 @@ export default function App() {
         onOpenChange={setOpen}
         touch={coarse}
         highlighted={highlighted ?? expression}
-        onHighlight={setHighlighted}
+        onHighlight={highlight}
         expression={expression}
         background={background}
         shell={shell}
