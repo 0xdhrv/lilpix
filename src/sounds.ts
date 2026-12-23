@@ -127,7 +127,9 @@ function pulseWave(g: Graph, duty: number) {
 let suspendTimer: ReturnType<typeof setTimeout> | undefined;
 function keepAwake(g: Graph, seconds: number) {
   clearTimeout(suspendTimer);
-  if (g.ctx.state === "suspended") void g.ctx.resume();
+  // Whatever the state says: it can still read "running" while a suspend is
+  // under way, which would silence this sound.
+  void g.ctx.resume();
   suspendTimer = setTimeout(() => void g.ctx.suspend(), seconds * 1000 + IDLE_SUSPEND_MS);
 }
 
