@@ -165,12 +165,11 @@ const RELOADED_AT = "lilpix:reloaded-at";
 /**
  * A costume's chunk failed to load, most often in a tab left open across a
  * deploy, whose old chunks are gone. Browsers remember a failed import, so
- * asking again can't help: reload to pick up the current build. The costume is
- * already saved, so the bot comes back wearing it. At most once a minute, so
+ * asking again can't help: reload to pick up the current build. Only for a
+ * saved costume, so the bot comes back wearing it. At most once a minute, so
  * an offline page doesn't reload forever.
  */
-function reloadAfterFailedLoad(error: unknown) {
-  console.error("Couldn't load the costume", error);
+function reloadAfterFailedLoad() {
   try {
     if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT)) < 60_000) return;
     sessionStorage.setItem(RELOADED_AT, String(Date.now()));
@@ -183,10 +182,13 @@ function reloadAfterFailedLoad(error: unknown) {
 
 export function Costume({
   name,
+  saved,
   pose,
   reducedMotion,
 }: {
   name: CostumeName;
+  /** False while it's only previewed from the menu. */
+  saved: boolean;
   pose: RefObject<Pose>;
   reducedMotion: boolean;
 }) {
@@ -195,11 +197,22 @@ export function Costume({
 
   useEffect(() => {
     if (loaded.has(name)) return;
-    costumeLoader(name)().then((data) => {
-      loaded.set(name, data);
-      setLoads((n) => n + 1);
-    }, reloadAfterFailedLoad);
-  }, [name]);
+    let stale = false;
+    costumeLoader(name)().then(
+      (data) => {
+        loaded.set(name, data);
+        setLoads((n) => n + 1);
+      },
+      (error: unknown) => {
+        console.error("Couldn't load the costume", error);
+        // Picking a previewed costume runs this effect again, and reloads then.
+        if (saved && !stale) reloadAfterFailedLoad();
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [name, saved]);
 
   const built = useMemo(
     () => (current ? build(current) : { parts: [], sprites: [], flames: [] }),

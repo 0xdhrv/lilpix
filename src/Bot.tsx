@@ -216,6 +216,8 @@ type BotProps = {
   expression: ExpressionName;
   shell: ShellName;
   costume: CostumeName | null;
+  /** False while the costume is only previewed from the menu. */
+  costumeSaved: boolean;
   theme: Theme;
   leds: boolean;
   follow: boolean;
@@ -227,6 +229,7 @@ export function Bot({
   expression,
   shell,
   costume,
+  costumeSaved,
   theme,
   leds,
   follow,
@@ -347,7 +350,7 @@ export function Bot({
       {costume && (
         // Costumes are modeled the right way up, even on a bot hanging upside down.
         <group rotation-z={isUpsideDown(costume) ? Math.PI : 0}>
-          <Costume name={costume} pose={pose} reducedMotion={reducedMotion} />
+          <Costume name={costume} saved={costumeSaved} pose={pose} reducedMotion={reducedMotion} />
         </group>
       )}
     </group>

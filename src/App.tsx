@@ -311,6 +311,7 @@ export default function App() {
               expression={previewExpression ?? expression}
               shell={previewShell ?? shell}
               costume={previewCostume === undefined ? costume : previewCostume}
+              costumeSaved={previewCostume === undefined || previewCostume === costume}
               theme={theme}
               leds={leds}
               follow={follow}
