@@ -1,65 +1,11 @@
 import type { Vec } from "../costume-rig.ts";
-import {
-  bezier,
-  blob,
-  costume,
-  FINISH,
-  mirror,
-  rotate,
-  span,
-  torus,
-  tube,
-  vec,
-} from "../costume-shapes.ts";
+import { box } from "../costume-parts.ts";
+import { bezier, blob, costume, FINISH, mirror, vec } from "../costume-shapes.ts";
 
-// A wrapped gift: satin ribbon round the head with a woven edge, a four-loop
-// bow on top with notched tails, and a card tag on a string over the front.
+// Lil Present: the head is a gold box, under a lid that overhangs it all
+// round, with a big red satin bow on top.
 
-/** An axis-aligned box between two corners. */
-function box(a: Vec, b: Vec): Vec[][] {
-  const p = (i: number, j: number, k: number) => vec(i ? b.x : a.x, j ? b.y : a.y, k ? b.z : a.z);
-  return [
-    [p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0)],
-    [p(0, 0, 1), p(0, 1, 1), p(1, 1, 1), p(1, 0, 1)],
-    [p(0, 0, 0), p(0, 1, 0), p(0, 1, 1), p(0, 0, 1)],
-    [p(1, 0, 0), p(1, 0, 1), p(1, 1, 1), p(1, 1, 0)],
-    [p(0, 0, 0), p(0, 0, 1), p(1, 0, 1), p(1, 0, 0)],
-    [p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1)],
-  ];
-}
-
-// Ribbon wraps the head both ways, over the top, down the back and both
-// sides, but leaves the face clear. The ears stick out to ±44 from y -35.4.
-// Each run is [x, y] to [x, y], the ribbon's width lying across z...
-const W = 5;
-const ACROSS_Z: [number, number, number, number][] = [
-  [-40.6, -41.3, 40.6, -40],
-  [39, -41.3, 44.2, -35.4],
-  [-44.2, -41.3, -39, -35.4],
-  [44, -35.4, 45.3, 38],
-  [-45.3, -35.4, -44, 38],
-];
-// ...or [y, z] to [y, z], its width across x.
-const ACROSS_X: [number, number, number, number][] = [
-  [-41.3, -40.6, -40, 40.6],
-  [-41.3, 40, 38, 41.3],
-];
-const ribbon = [
-  ...ACROSS_Z.flatMap(([x0, y0, x1, y1]) => box(vec(x0, y0, -W), vec(x1, y1, W))),
-  ...ACROSS_X.flatMap(([y0, z0, y1, z1]) => box(vec(-W, y0, z0), vec(W, y1, z1))),
-];
-// The woven edge: a narrow strip along both sides of every run, a little proud of it.
-const [EDGE, PROUD] = [1, 0.3];
-const selvage = [-1, 1].flatMap((s) => [
-  ...ACROSS_Z.flatMap(([x0, y0, x1, y1]) =>
-    box(vec(x0 - PROUD, y0 - PROUD, s * (W - EDGE)), vec(x1 + PROUD, y1 + PROUD, s * (W + 0.1))),
-  ),
-  ...ACROSS_X.flatMap(([y0, z0, y1, z1]) =>
-    box(vec(s * (W - EDGE), y0 - PROUD, z0 - PROUD), vec(s * (W + 0.1), y1 + PROUD, z1 + PROUD)),
-  ),
-]);
-
-const KNOT = vec(0, -45, 0);
+const KNOT = vec(0, -49.5, 0);
 const from = (dx: number, dy: number) => vec(KNOT.x + dx, KNOT.y + dy, KNOT.z);
 
 /**
@@ -110,136 +56,19 @@ function twist(shapes: Vec[][], dx: number, dy: number, angle: number) {
   );
 }
 
-// Two wide loops tipped toward the viewer, two smaller ones standing up
-// behind them and tipped away.
-const wide = twist(loop([KNOT, from(40, 10), from(24, -38), KNOT], -1, 6.4), 25, -10, 0.6);
-const tall = twist(loop([KNOT, from(25, -10), from(4, -36), KNOT], 1.5, 4.8), 10, -30, -0.55);
+const loops = twist(loop([KNOT, from(46, 6), from(36, -42), KNOT], 0, 8.5), 30, -16, 0.6);
 
-/** A tail: ribbon arching out of the knot to lie on the lid, cut to a V at its end. */
-function tail(s: number) {
-  const path = [
-    vec(1.5 * s, -43.5, -2),
-    vec(6 * s, -49, -10),
-    vec(12 * s, -45, -20),
-    vec(15 * s, -41.9, -29),
-  ];
-  // Across the ribbon: level, square to the way it runs.
-  const [ax, az] = [0.89, 0.46 * s];
-  const half = 3.3;
-  const at = (u: number, w: number) => {
-    const p = bezier(path, u);
-    return vec(p.x + ax * w * half, p.y - 0.5 * (1 - w * w), p.z + az * w * half);
-  };
-  const us = span(0, 0.86, 12);
-  const faces: Vec[][] = [];
-  for (let i = 0; i < 12; i++) {
-    for (const w of [-1, 0]) {
-      faces.push([at(us[i], w), at(us[i], w + 1), at(us[i + 1], w + 1), at(us[i + 1], w)]);
-    }
-  }
-  faces.push([at(0.86, -1), at(0.86, 0), at(1, -1)], [at(0.86, 0), at(0.86, 1), at(1, 1)]);
-  return faces;
-}
-
-// The tag hangs by its eyelet against the front, clear of the screen.
-const HOLE = vec(22, -36.5, -41.3);
-const tagAt = (x: number, y: number, z = 0) => vec(HOLE.x + x, HOLE.y + y, HOLE.z + z);
-const CARD: [number, number][] = [
-  [-2.6, -2.6],
-  [2.6, -2.6],
-  [5.6, 0.8],
-  [5.6, 13.6],
-  [-5.6, 13.6],
-  [-5.6, 0.8],
-];
-const card = [
-  CARD.map(([x, y]) => tagAt(x, y, -0.3)),
-  CARD.map(([x, y]) => tagAt(x, y, 0.3)),
-  ...CARD.map(([x, y], i) => {
-    const [nx, ny] = CARD[(i + 1) % CARD.length];
-    return [tagAt(x, y, -0.3), tagAt(nx, ny, -0.3), tagAt(nx, ny, 0.3), tagAt(x, y, 0.3)];
-  }),
-];
-// A heart, and two ruled lines for a name.
-const heart = [
-  span(0, Math.PI * 2, 20)
-    .slice(1)
-    .map((a) =>
-      tagAt(
-        0.115 * 16 * Math.sin(a) ** 3,
-        4.6 -
-          0.115 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)),
-        -0.55,
-      ),
-    ),
-];
-const lines = [8.6, 11].map((y) => [
-  tagAt(-3.6, y, -0.55),
-  tagAt(3.6, y, -0.55),
-  tagAt(3.6, y + 0.6, -0.55),
-  tagAt(-3.6, y + 0.6, -0.55),
-]);
-const hang = (shapes: Vec[][]) => rotate(shapes, HOLE, 0, 0, 0.14);
-const string = [
-  vec(2, -44.5, -3),
-  vec(9, -44, -20),
-  vec(17, -42.6, -37),
-  vec(20.5, -41, -41.6),
-  HOLE,
-];
-
-const [GOLD, PALE, DEEP] = ["#f0c24b", "#f8dc86", "#c2902a"];
-const { gloss: GLOSS, polished: POLISHED, matte: MATTE } = FINISH;
+const satin = { part: "bow", finish: FINISH.gloss, smooth: true };
 
 export default costume({
   parts: {
-    bow: { origin: [KNOT.x, -41.3, KNOT.z], uniform: true },
-    tag: { origin: [HOLE.x, HOLE.y, HOLE.z] },
+    lid: {},
+    bow: { origin: [KNOT.x, -44.5, KNOT.z], uniform: true },
   },
   pieces: [
-    { color: GOLD, shapes: ribbon },
-    { color: PALE, shapes: selvage },
-    {
-      part: "bow",
-      color: GOLD,
-      back: DEEP,
-      finish: GLOSS,
-      smooth: true,
-      shapes: [...wide, ...twin(wide), ...tall, ...twin(tall)],
-    },
-    {
-      part: "bow",
-      color: "#e2ad32",
-      finish: GLOSS,
-      smooth: true,
-      shapes: [...tail(1), ...twin(tail(1))],
-    },
-    {
-      part: "bow",
-      color: PALE,
-      finish: GLOSS,
-      smooth: true,
-      shapes: blob(KNOT, 5, 4.6, 5.6, 8, 12),
-    },
-    {
-      color: "#c8343a",
-      finish: MATTE,
-      smooth: true,
-      shapes: tube(
-        string,
-        string.map(() => 0.4),
-        5,
-      ),
-    },
-    { part: "tag", color: "#f6ecd6", finish: MATTE, shapes: hang(card) },
-    { part: "tag", color: "#c8343a", finish: MATTE, shapes: hang(heart) },
-    { part: "tag", color: "#a2957c", finish: MATTE, shapes: hang(lines) },
-    {
-      part: "tag",
-      color: PALE,
-      finish: POLISHED,
-      smooth: true,
-      shapes: rotate(torus(HOLE, 1.2, 0.55, 12, 6), HOLE, Math.PI / 2),
-    },
+    // The lid stops short of the LEDs.
+    { part: "lid", color: "#e6b53a", shapes: box(vec(-47.5, -44.5, -44), vec(47.5, -36.8, 44)) },
+    { ...satin, color: "#d8262f", back: "#7d141b", shapes: [...loops, ...twin(loops)] },
+    { ...satin, color: "#c4212a", shapes: blob(KNOT, 7, 6, 7, 10, 16) },
   ],
 });

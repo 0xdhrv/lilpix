@@ -238,6 +238,7 @@ export function Bot({
 }: BotProps) {
   const colors = costume ? costumeLook(costume, theme) : null;
   const BODY = colors?.shell ?? SHELLS[shell].body;
+  const GLOW = colors?.glow ?? INK;
   const EYE_COLOR = colors?.eyes ?? EYE;
   const body = useRef<Group>(null);
   const eyes = useRef<Group>(null);
@@ -252,7 +253,8 @@ export function Bot({
 
   useLayoutEffect(() => {
     shellMaterial.color.set(BODY);
-  }, [BODY]);
+    shellMaterial.emissive.set(GLOW);
+  }, [BODY, GLOW]);
 
   useLayoutEffect(() => {
     pixelMaterial.color.set(EYE_COLOR).multiplyScalar(1.25);

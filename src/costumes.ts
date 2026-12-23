@@ -2,7 +2,8 @@ import type { Theme } from "./backgrounds.ts";
 import type { CostumeData } from "./costume-shapes.ts";
 
 // Every costume is modeled in code, one file each in ./costumes (see
-// costume-shapes.ts). The Halloween ones follow Vercel's Lil Pix logo.
+// costume-shapes.ts). The Halloween and Christmas ones follow Vercel's
+// Lil Pix logo.
 type Look = {
   /** The head's color; left out, the head keeps the shell the user chose. */
   shell?: string;
@@ -10,6 +11,8 @@ type Look = {
   leds?: string;
   screen?: string;
   eyes?: string;
+  /** Light the shell gives off by itself. */
+  glow?: string;
   /** For a helmet worn over the whole head: the head's size inside it. */
   head?: number;
 };
@@ -35,43 +38,117 @@ const RACING = {
 } satisfies Record<string, CostumeDef>;
 
 const CHRISTMAS = {
+  // Santa, Elf and Tangle keep the user's shell, as in the logo.
   santa: {
     label: "Santa",
     aliases: ["santa claus", "father christmas", "saint nick", "kris kringle", "ho ho ho"],
-    shell: "#b8232c",
-    leds: "#4f0d12",
-    screen: "#1c0507",
-    eyes: "#fff4e0",
+    swatch: "#d8262f",
   },
+  elf: { label: "Elf", aliases: ["santa's helper", "bell", "hat"], swatch: "#36a04a" },
   reindeer: {
     label: "Reindeer",
-    aliases: ["rudolph", "antlers", "sleigh", "red nose"],
-    shell: "#9c6b45",
-    leds: "#4a2f1b",
-    screen: "#1d120a",
+    aliases: ["rudolph", "antlers", "sleigh", "bell"],
+    shell: "#a3704a",
+    leds: "#452f1e",
+    screen: "#1f140c",
+    eyes: "#fff8ee",
   },
   snowman: {
-    label: "Snowman",
-    aliases: ["snow", "frosty", "carrot", "winter"],
-    shell: "#f3f5f8",
-    leds: "#9aa3b0",
-    screen: "#1b2230",
-    light: { shell: "#e4e8ee" },
+    label: "Snowy",
+    aliases: ["snowman", "snow", "frosty", "top hat", "scarf", "winter"],
+    shell: "#f4f2ee",
+    leds: "#2c2927",
+    screen: "#302b26",
+    light: { shell: "#e6e4df" },
   },
   tree: {
     label: "Tree",
-    aliases: ["christmas tree", "fir", "star", "baubles", "ornaments"],
-    shell: "#1f5d3f",
-    leds: "#0b2618",
-    screen: "#06130c",
-    eyes: "#fff1c4",
+    aliases: ["christmas tree", "fir", "star", "lights"],
+    shell: "#2e7a4c",
+    leds: "#12311e",
+    screen: "#0b1b11",
   },
   gift: {
-    label: "Gift",
-    aliases: ["present", "ribbon", "bow", "box"],
-    shell: "#2a4d8f",
-    leds: "#122247",
-    screen: "#0a1226",
+    label: "Present",
+    aliases: ["gift", "ribbon", "bow", "box"],
+    shell: "#d9aa32",
+    leds: "#5c4216",
+    screen: "#1f1508",
+  },
+  bauble: {
+    label: "Bauble",
+    aliases: ["ornament", "glitter", "branch"],
+    shell: "#ce1e2c",
+    leds: "#520c12",
+    screen: "#1f0709",
+  },
+  pudding: {
+    label: "Pudding",
+    aliases: ["christmas pudding", "figgy", "holly", "icing", "dessert"],
+    shell: "#8a5636",
+    leds: "#2a1810",
+    screen: "#2a1810",
+    eyes: "#fff6ea",
+  },
+  gingerbread: {
+    label: "Gingerbread House",
+    aliases: ["biscuit", "cookie", "gumdrops", "icing", "chimney"],
+    shell: "#96582c",
+    leds: "#5a3418",
+    screen: "#24140a",
+  },
+  light: {
+    label: "Light",
+    aliases: ["fairy light", "bulb", "lamp"],
+    shell: "#2e82e6",
+    leds: "#123464",
+    screen: "#07122b",
+    eyes: "#f4faff",
+    glow: "#1f6fe0",
+  },
+  tangle: {
+    label: "Tangle",
+    aliases: ["fairy lights", "string lights", "cable", "bulbs"],
+    swatch: "#3f7d49",
+  },
+  frozen: {
+    label: "Frozen",
+    aliases: ["ice", "icicles", "frost", "cold", "winter"],
+    shell: "#c0dce8",
+    leds: "#4e7392",
+    screen: "#1a2f42",
+    eyes: "#f3fbff",
+    light: { shell: "#aed0e0" },
+  },
+  snowdrift: {
+    label: "Snowdrift",
+    aliases: ["snow", "winter", "drift"],
+    shell: "#8e9add",
+    leds: "#393e5b",
+    screen: "#121631",
+  },
+  puffer: {
+    label: "Puffer",
+    aliases: ["jacket", "coat", "down", "zip", "winter"],
+    shell: "#e9c224",
+    leds: "#7a5a08",
+    screen: "#231b05",
+  },
+  yav: {
+    label: "Yav",
+    aliases: ["snowboard", "snowboarder", "beanie", "bobble hat"],
+    shell: "#92d7a8",
+    leds: "#3d5a47",
+    screen: "#0c1a10",
+  },
+  woodie: {
+    label: "Woodie",
+    aliases: ["ski", "skis", "skier", "beanie", "bobble hat"],
+    shell: "#ebe5d6",
+    leds: "#797368",
+    screen: "#3a3124",
+    eyes: "#fff8ea",
+    light: { shell: "#ddd6c5" },
   },
 } satisfies Record<string, CostumeDef>;
 

@@ -1,5 +1,6 @@
 import type { CostumeName } from "./costumes.ts";
 import type { Pose, Rig, Vec } from "./costume-rig.ts";
+import { HAT_ROOT, HAT_TIP } from "./costume-parts.ts";
 import { ball, mapleLeaf, tube, vec } from "./costume-shapes.ts";
 
 // Times are in milliseconds since the costume went on; positions and angles
@@ -569,20 +570,24 @@ function fallingLeaves(t: number) {
   return parts;
 }
 
-// The Santa hat bends about its root, and its pompom hangs off the tip (see
-// costumes/santa.ts).
-const HAT_ROOT = vec(0, -46, 0);
-const HAT_TIP = vec(35, -75, 10);
-
 /** Bend a point of the hat about its root, the more the higher it is. */
 function bendHat(p: Vec, angle: number) {
-  const a = angle * clamp01((HAT_ROOT.y - p.y) / 44) ** 1.5;
+  const a = angle * clamp01((HAT_ROOT.y - p.y) / 34) ** 1.5;
   const [dx, dy] = [p.x - HAT_ROOT.x, p.y - HAT_ROOT.y];
   p.x = HAT_ROOT.x + dx * Math.cos(a) - dy * Math.sin(a);
   p.y = HAT_ROOT.y + dx * Math.sin(a) + dy * Math.cos(a);
 }
 
-// Snowflakes drifting down past the snowman: where, and when.
+/** Santa's and the elf's hat: it lags the head's roll, and carries what's on its tip. */
+function flopHat(t: number, rig: Rig, target: number) {
+  const bend = spring(rig, "hat", t, target + 0.05 * wave(t, 2700), 360, 0.12);
+  rig.deform("hat", (p) => bendHat(p, bend));
+  const tip = vec(HAT_TIP.x, HAT_TIP.y, HAT_TIP.z);
+  bendHat(tip, bend);
+  rig.shift("tip", tip.x - HAT_TIP.x, tip.y - HAT_TIP.y);
+}
+
+// Snowflakes drifting down past the head: where, and when.
 const FLAKES = Array.from({ length: 14 }, (_, i) => ({
   x: (i % 2 ? 1 : -1) * (30 + 36 * hash(i + 21)),
   z: -30 + 60 * hash(i + 33),
@@ -614,13 +619,53 @@ function snowfall(t: number) {
   return flakes;
 }
 
-// Tree baubles, as [part, r, g, b]: each color glows in turn.
-const BAUBLES = [
+/** Glow colors that twinkle in turn, as [part, r, g, b]. */
+type Lights = readonly (readonly [string, number, number, number])[];
+const TREE_LIGHTS: Lights = [
   ["glowA", 255, 59, 59],
-  ["glowB", 255, 201, 60],
-  ["glowC", 79, 168, 255],
-  ["glowD", 242, 244, 255],
-] as const;
+  ["glowB", 255, 176, 46],
+  ["glowC", 63, 116, 255],
+];
+const TANGLE_LIGHTS: Lights = [
+  ["glowA", 255, 74, 64],
+  ["glowB", 255, 198, 46],
+  ["glowC", 74, 134, 255],
+  ["glowD", 95, 224, 112],
+  ["glowE", 240, 74, 168],
+];
+
+function twinkle(t: number, rig: Rig, lights: Lights, period: number) {
+  lights.forEach(([part, r, g, b], i) => {
+    const k = 0.45 + 0.75 * smooth(0.5 + 0.7 * wave(t, period, -i / lights.length));
+    rig.color(part, r * k, g * k, b * k);
+  });
+}
+
+// Snow thrown up behind a board or skis, off to the right.
+function spray(t: number, from: number, force: number) {
+  const clumps: Vec[][] = [];
+  for (let i = 0; i < 16; i++) {
+    const period = 700 + 400 * hash(i + 5);
+    const f = ((t + period * hash(i + 9)) % period) / period;
+    const r = (1.2 + 2.6 * hash(i + 13)) * force * Math.sin(Math.PI * f) ** 0.6;
+    if (r < 0.1) continue;
+    const x = from + (16 + 14 * hash(i + 17)) * f;
+    const y = 41 - (22 + 16 * hash(i + 21)) * f * (1.25 - f);
+    clumps.push(...ball(vec(x, y, 26 * (hash(i + 25) - 0.5)), r, 1, 4, 7));
+  }
+  return clumps;
+}
+
+/** Yav and Woodie: leaning into turns, bobble hat wobbling, snow flying. */
+function ride(t: number, rig: Rig, tail: number) {
+  const carve = wave(t, 3400);
+  // Now and then a little jump, with no snow thrown until it lands.
+  const hop = pulse(t, 7000, 2600, 260, 160, 280, 0.3);
+  rig.polygons("spray", spray(t, tail, (0.7 + 0.3 * Math.abs(carve)) * (1 - hop)));
+  const roll = 0.06 * carve - 0.05 * hop;
+  rig.turn("pompom", 0, 0, spring(rig, "pompom", t, -3 * roll + 0.3 * hop, 260, 0.12));
+  return { roll, yaw: 0.05 * wave(t, 3400, 0.25), lift: -9 * hop + 0.35 * noise(t / 70) };
+}
 
 export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
   racer: (t) => {
@@ -1104,20 +1149,20 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
       0,
     );
     const roll = 0.02 * wave(t, 4600);
-    const bend = spring(rig, "hat", t, -3 * roll + 0.12 * ho + 0.05 * wave(t, 2700), 360, 0.12);
-    rig.deform("hat", (p) => bendHat(p, bend));
-    const tip = vec(HAT_TIP.x, HAT_TIP.y, HAT_TIP.z);
-    bendHat(tip, bend);
-    rig.shift("pompom", tip.x - HAT_TIP.x, tip.y - HAT_TIP.y);
+    flopHat(t, rig, -3 * roll + 0.12 * ho);
     return { roll, lift: -3 * ho + 0.5 * wave(t, 3400) };
   },
 
+  elf: (t, rig) => {
+    // A quick skip to one side, then the other, jingling the bell.
+    const skip =
+      pulse(t, 5200, 1500, 140, 0, 220, 0.3) - pulse(t - 420, 5200, 1500, 140, 0, 220, 0.3);
+    const roll = 0.07 * skip + 0.015 * wave(t, 4200);
+    flopHat(t, rig, -3 * roll);
+    return { roll, lift: -4 * Math.abs(skip) + 0.4 * wave(t, 3600) };
+  },
+
   reindeer: (t, rig) => {
-    // Now and then the nose flares bright, twice over.
-    const flare =
-      pulse(t, 5200, 1200, 120, 60, 260, 0.4) + pulse(t - 420, 5200, 1200, 120, 60, 260, 0.4);
-    const k = 0.75 + 0.15 * wave(t, 1800) + 0.9 * flare;
-    rig.color("glowNose", 255 * k, 59 * k, 48 * k);
     // Each ear flicks on its own.
     for (const [part, side, delay] of [
       ["earL", -1, 900],
@@ -1139,24 +1184,18 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
 
   snowman: (t, rig) => {
     rig.polygons("snow", snowfall(t));
-    // Now and then the right arm waves hello.
-    const hello = pulse(t, 7200, 1600, 300, 1200, 400, 0.4);
-    rig.turn("armR", 0, 0, hello * (0.35 + 0.2 * wave(t, 420)));
-    rig.turn("armL", 0, 0, 0.05 * wave(t, 3300));
+    // Now and then it tips its hat.
+    const hello = pulse(t, 7200, 1600, 260, 420, 400, 0.4);
     const roll = 0.02 * wave(t, 4400);
-    rig.turn("hat", 0, 0, spring(rig, "hat", t, -2 * roll, 420, 0.2));
-    // The scarf's loose end hangs plumb, and swings a little after each wave.
+    rig.turn("hat", 0, 0, spring(rig, "hat", t, -2 * roll + 0.16 * hello, 420, 0.2));
+    rig.shift("hat", 0, -5 * hello);
     rig.turn("scarf", 0, 0, spring(rig, "scarf", t, -3 * roll + 0.08 * hello, 520, 0.12));
     return { roll, lift: 0.5 * wave(t, 3600) };
   },
 
   tree: (t, rig) => {
-    BAUBLES.forEach(([part, r, g, b], i) => {
-      const k = 0.45 + 1.1 * smooth(0.5 + 0.7 * wave(t, 3100, -i / 4));
-      rig.color(part, r * k, g * k, b * k);
-    });
-    rig.turn("glowStar", 0, t / 1600, 0);
-    rig.turn("star", 0, t / 1600, 0);
+    twinkle(t, rig, TREE_LIGHTS, 3100);
+    rig.turn("star", 0, 0.5 * wave(t, 5200), 0);
     return { roll: 0.02 * wave(t, 5000), lift: 0.5 * wave(t, 3400) };
   },
 
@@ -1165,8 +1204,87 @@ export const MOTIONS: Partial<Record<CostumeName, Motion>> = {
     const shake = pulse(t, 5600, 1400, 120, 700, 220, 0.4);
     const rattle = shake * wave(t, 170);
     const roll = 0.05 * rattle + 0.012 * wave(t, 4800);
+    const pop = -1.6 * shake * (0.5 + 0.5 * wave(t, 140));
+    rig.shift("lid", 0, pop);
+    rig.shift("bow", 0, pop);
     rig.turn("bow", 0, 0, spring(rig, "bow", t, -2.5 * roll, 200, 0.12));
-    rig.turn("tag", 0, 0, spring(rig, "tag", t, -3 * roll, 320, 0.1));
     return { roll, yaw: 0.04 * rattle, lift: -1.5 * shake + 0.4 * wave(t, 3600) };
   },
+
+  bauble: (t, rig) => {
+    // Hanging from the branch, it swings and slowly turns; the branch stays put.
+    const roll = 0.045 * wave(t, 3600);
+    const yaw = 0.09 * wave(t, 5900);
+    rig.turn("branch", 0, -yaw, -roll);
+    const k = 0.35 + 0.9 * Math.max(0, wave(t, 1300)) ** 3;
+    rig.color("glowSpark", 255 * k, 176 * k, 180 * k);
+    return { roll, yaw };
+  },
+
+  pudding: (t, rig) => {
+    // A wobble, as if someone set the plate down.
+    const plop = pulse(t, 6000, 1500, 90, 0, 200, 0.4);
+    const roll = spring(rig, "wobble", t, 0.09 * plop, 240, 0.09) + 0.012 * wave(t, 4700);
+    rig.turn("holly", 0, 0, spring(rig, "holly", t, -3 * roll, 260, 0.12));
+    return { roll, lift: 0.4 * wave(t, 3700) };
+  },
+
+  gingerbread: (t, rig) => {
+    const puffs: Vec[][] = [];
+    for (let i = 0; i < 6; i++) {
+      const local = t - i * 620;
+      if (local < 0) continue;
+      const f = (local % 3720) / 3720;
+      const r = (1.4 + 3.4 * f) * smooth(f / 0.1) * smooth((1 - f) / 0.45);
+      if (r < 0.1) continue;
+      const x = 28 + 7 * f * f + 2.5 * Math.sin(f * 7 + i);
+      puffs.push(...ball(vec(x, -85 - 26 * f, 10), r, 1, 7, 10));
+    }
+    rig.polygons("smoke", puffs);
+    return { roll: 0.012 * wave(t, 5200), lift: 0.4 * wave(t, 3800) };
+  },
+
+  light: (t, rig) => {
+    // A slow swell, with a flicker now and then as if the socket's loose.
+    const flicker =
+      pulse(t, 6400, 2200, 40, 60, 60, 0.5) + pulse(t - 260, 6400, 2200, 40, 40, 90, 0.5);
+    const k = (0.9 + 0.1 * wave(t, 3000)) * (1 - 0.2 * clamp01(flicker));
+    rig.color("glowSpill", 190 * k, 224 * k, 255 * k);
+    rig.color("glowEdge", 130 * k, 190 * k, 255 * k);
+    return { roll: 0.03 * wave(t, 4100) };
+  },
+
+  tangle: (t, rig) => {
+    twinkle(t, rig, TANGLE_LIGHTS, 2600);
+    // It wriggles, trying to get out.
+    const wriggle = pulse(t, 6200, 1800, 160, 620, 260, 0.4) * wave(t, 310);
+    return {
+      roll: 0.035 * wriggle + 0.012 * wave(t, 4600),
+      yaw: 0.06 * wriggle,
+      lift: 0.4 * wave(t, 3500),
+    };
+  },
+
+  frozen: (t) => {
+    // Stiff with cold: a long stillness, then a shiver.
+    const shiver = pulse(t, 5000, 1200, 120, 700, 300, 0.4);
+    return { roll: 0.012 * shiver * wave(t, 90), yaw: 0.02 * shiver * wave(t, 110) };
+  },
+
+  snowdrift: (t, rig) => {
+    rig.polygons("snow", snowfall(t));
+    // The heap settles as the head bobs.
+    const settle = 0.04 * wave(t, 3600, -0.15);
+    rig.scale("drift", 1 - 0.3 * settle, 1 + settle, 1);
+    return { roll: 0.015 * wave(t, 4900), lift: 0.6 * wave(t, 3600) };
+  },
+
+  puffer: (t, rig) => {
+    const roll = 0.025 * wave(t, 4000);
+    rig.turn("pull", 0, 0, spring(rig, "pull", t, -5 * roll, 340, 0.08));
+    return { roll, lift: 0.7 * wave(t, 3200) };
+  },
+
+  yav: (t, rig) => ride(t, rig, 58),
+  woodie: (t, rig) => ride(t, rig, 66),
 };
