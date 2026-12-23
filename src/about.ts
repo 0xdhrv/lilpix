@@ -10,8 +10,10 @@ function applyTheme() {
   try {
     saved = JSON.parse(localStorage.getItem("lilpix:theme") ?? "null");
   } catch {}
-  document.documentElement.dataset.theme =
-    saved === "light" || saved === "dark" ? saved : dark.matches ? "dark" : "light";
+  setTheme(saved === "light" || saved === "dark" ? saved : dark.matches ? "dark" : "light");
+}
+function setTheme(theme: "light" | "dark") {
+  document.documentElement.dataset.theme = theme;
   syncThemeButton();
 }
 
@@ -27,7 +29,8 @@ themeButton.addEventListener("click", () => {
   try {
     localStorage.setItem("lilpix:theme", JSON.stringify(next));
   } catch {}
-  applyTheme();
+  // Not applyTheme: with storage blocked, it would find nothing saved.
+  setTheme(next);
 });
 syncThemeButton();
 
